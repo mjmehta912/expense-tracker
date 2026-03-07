@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ExpenseTrack</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <!-- Flatpickr date picker -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
+</head>
+<body>
+  <!-- Animated Background -->
+  <div class="bg-orbs">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="app-wrapper">
+
+    <!-- ══ DRAWER OVERLAY ══ -->
+    <div class="drawer-overlay" id="drawerOverlay"></div>
+
+    <!-- ══ DRAWER ══ -->
+    <nav class="drawer" id="drawer" role="navigation" aria-label="Main navigation">
+      <!-- Header -->
+      <div class="drawer-header">
+        <div class="drawer-logo">
+          <div class="logo-icon">💰</div>
+          <div>
+            <div class="logo-text">ExpenseTrack</div>
+            <div class="logo-sub">Smart Money Manager</div>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-icon" id="closeDrawer" aria-label="Close menu">✕</button>
+      </div>
+
+      <!-- User Profile -->
+      <div class="drawer-user">
+        <div class="avatar user-avatar-initial">U</div>
+        <div>
+          <div class="user-name user-display-name">Loading...</div>
+          <div class="user-email user-display-email">user@email.com</div>
+        </div>
+      </div>
+
+      <!-- Navigation -->
+      <div class="drawer-nav">
+        <div class="nav-section-label">Main</div>
+        <a class="nav-item" data-section="dashboard">
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">Dashboard</span>
+        </a>
+        <a class="nav-item" data-section="expenses">
+          <span class="nav-icon">💸</span>
+          <span class="nav-label">Expenses</span>
+        </a>
+
+        <div class="nav-section-label" style="margin-top:12px">Masters</div>
+        <a class="nav-item" data-section="categories">
+          <span class="nav-icon">🏷️</span>
+          <span class="nav-label">Categories</span>
+        </a>
+        <a class="nav-item" data-section="paid-by">
+          <span class="nav-icon">👤</span>
+          <span class="nav-label">Paid By</span>
+        </a>
+        <a class="nav-item" data-section="types">
+          <span class="nav-icon">📂</span>
+          <span class="nav-label">Types</span>
+        </a>
+
+        <div class="nav-section-label" style="margin-top:12px">Account</div>
+        <a class="nav-item" data-section="settings">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">Settings</span>
+        </a>
+      </div>
+
+      <!-- Logout -->
+      <div class="drawer-footer">
+        <button class="btn btn-danger btn-full" id="logoutBtnDrawer">
+          🚪 Sign Out
+        </button>
+      </div>
+    </nav>
+
+    <!-- ══ TOP HEADER ══ -->
+    <header class="top-header">
+      <div class="header-left">
+        <button class="btn btn-ghost btn-icon" id="menuBtn" aria-label="Open menu">☰</button>
+        <h1 class="header-title" id="headerTitle">Dashboard</h1>
+      </div>
+      <div class="header-right">
+        <button class="btn btn-ghost btn-icon" id="logoutBtn" title="Logout" aria-label="Logout">🚪</button>
+      </div>
+    </header>
+
+    <!-- ══ MAIN CONTENT ══ -->
+    <main class="main-content">
+
+      <!-- ── DASHBOARD SECTION ── -->
+      <section class="page-section" id="section-dashboard">
+        <div class="page-title">
+          <h2>👋 Hello, <span class="user-display-name">User</span>!</h2>
+          <p>Here's your financial overview</p>
+        </div>
+
+        <div class="stats-grid">
+          <div class="glass-card stat-card">
+            <div class="stat-icon">💰</div>
+            <div class="stat-value" id="dashTotalAll">₹0</div>
+            <div class="stat-label">Total Expenses</div>
+          </div>
+          <div class="glass-card stat-card">
+            <div class="stat-icon">📅</div>
+            <div class="stat-value" id="dashThisMonth">₹0</div>
+            <div class="stat-label">This Month</div>
+          </div>
+          <div class="glass-card stat-card">
+            <div class="stat-icon">🌅</div>
+            <div class="stat-value" id="dashToday">₹0</div>
+            <div class="stat-label">Today</div>
+          </div>
+          <div class="glass-card stat-card">
+            <div class="stat-icon">📊</div>
+            <div class="stat-value" id="dashTotalCount">0 entries</div>
+            <div class="stat-label">Total Records</div>
+          </div>
+        </div>
+
+        <div class="glass-card" style="padding:24px">
+          <div class="flex justify-between items-center mb-4">
+            <h3 style="font-size:1rem;font-weight:700">Recent Expenses</h3>
+            <button class="btn btn-outline btn-sm" onclick="navigateTo('expenses')">View All</button>
+          </div>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Amount</th>
+                  <th>Description</th>
+                  <th>Category</th>
+                </tr>
+              </thead>
+              <tbody id="recentExpensesBody">
+                <tr><td colspan="4" class="text-center text-muted" style="padding:40px">
+                  <span class="loader loader-dark"></span>
+                </td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── EXPENSES SECTION ── -->
+      <section class="page-section" id="section-expenses">
+        <div class="page-title flex justify-between items-center">
+          <div>
+            <h2>💸 Expenses</h2>
+            <p>Track all your spending</p>
+          </div>
+          <button class="btn btn-primary" id="addExpenseBtn">+ Add Expense</button>
+        </div>
+
+        <div class="glass-card" style="padding:20px;margin-bottom:16px">
+          <div class="flex items-center gap-2" style="font-size:0.9rem;color:var(--text-muted)">
+            <span>Total Shown:</span>
+            <span id="expenseTotal" style="font-weight:700;color:var(--text-primary);font-size:1rem">₹0</span>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Amount</th>
+                  <th>Description</th>
+                  <th>Category</th>
+                  <th>Paid By</th>
+                  <th>Type</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="expenseTableBody">
+                <tr><td colspan="7" class="text-center text-muted" style="padding:40px">
+                  <span class="loader loader-dark"></span>
+                </td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── CATEGORIES SECTION ── -->
+      <section class="page-section" id="section-categories">
+        <div class="page-title flex justify-between items-center">
+          <div>
+            <h2>🏷️ Categories</h2>
+            <p>Manage expense categories</p>
+          </div>
+          <button class="btn btn-primary" id="addCategoryBtn">+ Add Category</button>
+        </div>
+        <div class="glass-card">
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Icon</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="categoryTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── PAID BY SECTION ── -->
+      <section class="page-section" id="section-paid-by">
+        <div class="page-title flex justify-between items-center">
+          <div>
+            <h2>👤 Paid By</h2>
+            <p>Manage who pays</p>
+          </div>
+          <button class="btn btn-primary" id="addPaidByBtn">+ Add Person</button>
+        </div>
+        <div class="glass-card">
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Icon</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="paidByTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── TYPES SECTION ── -->
+      <section class="page-section" id="section-types">
+        <div class="page-title flex justify-between items-center">
+          <div>
+            <h2>📂 Types</h2>
+            <p>Manage expense types</p>
+          </div>
+          <button class="btn btn-primary" id="addTypeBtn">+ Add Type</button>
+        </div>
+        <div class="glass-card">
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Icon</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="typeTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── SETTINGS SECTION ── -->
+      <section class="page-section" id="section-settings">
+        <div class="page-title">
+          <h2>⚙️ Settings</h2>
+          <p>Manage your account preferences</p>
+        </div>
+
+        <!-- Account Info -->
+        <div class="settings-section">
+          <div class="settings-section-title">Account</div>
+          <div class="glass-card settings-item">
+            <div class="settings-item-info">
+              <div class="settings-item-icon">👤</div>
+              <div>
+                <div class="settings-item-title" id="settingName">Loading...</div>
+                <div class="settings-item-desc">Display Name</div>
+              </div>
+            </div>
+          </div>
+          <div class="glass-card settings-item">
+            <div class="settings-item-info">
+              <div class="settings-item-icon">📧</div>
+              <div>
+                <div class="settings-item-title" id="settingEmail">Loading...</div>
+                <div class="settings-item-desc">Email Address</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Security -->
+        <div class="settings-section">
+          <div class="settings-section-title">Security</div>
+          <div class="glass-card settings-item" style="cursor:pointer" id="openChangePass">
+            <div class="settings-item-info">
+              <div class="settings-item-icon">🔑</div>
+              <div>
+                <div class="settings-item-title">Change Password</div>
+                <div class="settings-item-desc">Update your account password</div>
+              </div>
+            </div>
+            <span style="color:var(--text-muted)">›</span>
+          </div>
+        </div>
+
+        <!-- Appearance -->
+        <div class="settings-section">
+          <div class="settings-section-title">Appearance</div>
+          <div class="glass-card settings-item">
+            <div class="settings-item-info">
+              <div class="settings-item-icon">🌙</div>
+              <div>
+                <div class="settings-item-title">Dark Mode</div>
+                <div class="settings-item-desc">Switch between light and dark theme</div>
+              </div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="themeToggle" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Danger Zone -->
+        <div class="settings-section">
+          <div class="settings-section-title">Session</div>
+          <div class="glass-card settings-item">
+            <div class="settings-item-info">
+              <div class="settings-item-icon">🚪</div>
+              <div>
+                <div class="settings-item-title">Sign Out</div>
+                <div class="settings-item-desc">Logout from this device</div>
+              </div>
+            </div>
+            <button class="btn btn-danger btn-sm" id="logoutBtn2" onclick="auth.signOut().then(()=>window.location.href='pages/auth.html')">Logout</button>
+          </div>
+        </div>
+      </section>
+
+    </main><!-- /main-content -->
+  </div><!-- /app-wrapper -->
+
+  <!-- ══ TOAST CONTAINER ══ -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- ══ MODALS ══ -->
+
+  <!-- Expense Modal -->
+  <div class="modal-overlay" id="expenseModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="expenseModalTitle">Add Expense</h3>
+        <button class="btn btn-ghost btn-icon" onclick="closeModal('expenseModal')">✕</button>
+      </div>
+      <form id="expenseForm" onsubmit="return false">
+        <div style="display:flex;flex-direction:column;gap:16px">
+
+          <!-- Date -->
+          <div class="form-group">
+            <label class="form-label">Date</label>
+            <input type="text" id="expDate" class="form-control" placeholder="Select date" required />
+          </div>
+
+          <!-- Amount -->
+          <div class="form-group">
+            <label class="form-label">Amount (₹)</label>
+            <div class="form-control-icon">
+              <span class="icon">₹</span>
+              <input type="number" id="expAmount" class="form-control" placeholder="0.00" min="0" step="0.01" required />
+            </div>
+          </div>
+
+          <!-- Description -->
+          <div class="form-group">
+            <label class="form-label">Description</label>
+            <input type="text" id="expDescription" class="form-control" placeholder="What was this expense for?" />
+          </div>
+
+          <!-- Category -->
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <select id="expCategory" class="form-control" required>
+              <option value="">Select Category</option>
+            </select>
+          </div>
+
+          <!-- Paid By -->
+          <div class="form-group">
+            <label class="form-label">Paid By</label>
+            <select id="expPaidBy" class="form-control" required>
+              <option value="">Select Person</option>
+            </select>
+          </div>
+
+          <!-- Type -->
+          <div class="form-group">
+            <label class="form-label">Type</label>
+            <select id="expType" class="form-control" required>
+              <option value="">Select Type</option>
+            </select>
+          </div>
+
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('expenseModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveExpenseBtn">💾 Save Expense</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Category Modal -->
+  <div class="modal-overlay" id="categoryModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="categoryModalTitle">Add Category</h3>
+        <button class="btn btn-ghost btn-icon" onclick="closeModal('categoryModal')">✕</button>
+      </div>
+      <form id="categoryForm" onsubmit="return false">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="form-group">
+            <label class="form-label">Category Name</label>
+            <input type="text" id="categoryName" class="form-control" placeholder="e.g. Food, Travel..." required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Icon (emoji)</label>
+            <input type="text" id="categoryIcon" class="form-control" placeholder="🍔" maxlength="4" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('categoryModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveCategoryBtn">💾 Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Paid By Modal -->
+  <div class="modal-overlay" id="paidByModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="paidByModalTitle">Add Paid By</h3>
+        <button class="btn btn-ghost btn-icon" onclick="closeModal('paidByModal')">✕</button>
+      </div>
+      <form id="paidByForm" onsubmit="return false">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="form-group">
+            <label class="form-label">Person / Account Name</label>
+            <input type="text" id="paidByName" class="form-control" placeholder="e.g. Self, UPI, Card..." required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Icon (emoji)</label>
+            <input type="text" id="paidByIcon" class="form-control" placeholder="👤" maxlength="4" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('paidByModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="savePaidByBtn">💾 Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Type Modal -->
+  <div class="modal-overlay" id="typeModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title" id="typeModalTitle">Add Type</h3>
+        <button class="btn btn-ghost btn-icon" onclick="closeModal('typeModal')">✕</button>
+      </div>
+      <form id="typeForm" onsubmit="return false">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="form-group">
+            <label class="form-label">Type Name</label>
+            <input type="text" id="typeName" class="form-control" placeholder="e.g. Personal, Business..." required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Icon (emoji)</label>
+            <input type="text" id="typeIcon" class="form-control" placeholder="📂" maxlength="4" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('typeModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="saveTypeBtn">💾 Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Change Password Modal -->
+  <div class="modal-overlay" id="changePasswordModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">Change Password</h3>
+        <button class="btn btn-ghost btn-icon" onclick="closeModal('changePasswordModal')">✕</button>
+      </div>
+      <form id="changePasswordForm" onsubmit="return false">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="form-group">
+            <label class="form-label">Current Password</label>
+            <input type="password" id="currentPassword" class="form-control" placeholder="Enter current password" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">New Password</label>
+            <input type="password" id="newPassword" class="form-control" placeholder="Enter new password" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Confirm New Password</label>
+            <input type="password" id="confirmNewPassword" class="form-control" placeholder="Confirm new password" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('changePasswordModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="changePassBtn">🔑 Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ══ FIREBASE SDKs ══ -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+  <!-- Flatpickr -->
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+  <!-- App Scripts -->
+  <script src="js/firebase-config.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/expenses.js"></script>
+  <script src="js/masters.js"></script>
+</body>
+</html>

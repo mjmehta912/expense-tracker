@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ExpenseTrack – Login</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
+</head>
+
+<body>
+  <!-- Animated Background -->
+  <div class="bg-orbs">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="auth-page">
+    <div class="glass-card auth-card">
+
+      <!-- Logo -->
+      <div class="auth-logo">
+        <div class="logo-circle">💰</div>
+        <h1>ExpenseTrack</h1>
+        <p>Manage your expenses smartly</p>
+      </div>
+
+      <!-- Tabs -->
+      <div class="auth-tabs">
+        <div class="auth-tab active" data-tab="login-form">Sign In</div>
+        <div class="auth-tab" data-tab="register-form">Create Account</div>
+      </div>
+      s
+      <!-- Login Form -->
+      <form id="login-form" class="auth-form active" onsubmit="return false">
+        <div id="login-alert" class="alert" style="display:none"></div>
+
+        <div class="form-group">
+          <div class="form-control-icon">
+            <span class="icon">📧</span>
+            <input type="email" id="loginEmail" class="form-control" placeholder="Email address" required
+              autocomplete="email" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="form-control-icon">
+            <span class="icon">🔒</span>
+            <input type="password" id="loginPassword" class="form-control" placeholder="Password" required
+              autocomplete="current-password" />
+            <span class="icon icon-right toggle-password">👁️</span>
+          </div>
+        </div>
+
+        <button type="submit" id="loginBtn" class="btn btn-primary btn-full btn-lg">
+          Sign In
+        </button>
+
+        <p class="text-center text-sm text-muted" style="margin-top:12px">
+          Don't have an account?
+          <a href="#" style="color:var(--accent);font-weight:600;text-decoration:none"
+            onclick="document.querySelector('[data-tab=register-form]').click();return false">
+            Create one
+          </a>
+        </p>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" class="auth-form" onsubmit="return false">
+        <div id="register-alert" class="alert" style="display:none"></div>
+
+        <div class="form-group">
+          <div class="form-control-icon">
+            <span class="icon">👤</span>
+            <input type="text" id="regName" class="form-control" placeholder="Full name" required autocomplete="name" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="form-control-icon">
+            <span class="icon">📧</span>
+            <input type="email" id="regEmail" class="form-control" placeholder="Email address" required
+              autocomplete="email" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="form-control-icon">
+            <span class="icon">🔒</span>
+            <input type="password" id="regPassword" class="form-control" placeholder="Password (min 6 chars)" required
+              autocomplete="new-password" />
+            <span class="icon icon-right toggle-password">👁️</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="form-control-icon">
+            <span class="icon">🔒</span>
+            <input type="password" id="regConfirm" class="form-control" placeholder="Confirm password" required
+              autocomplete="new-password" />
+            <span class="icon icon-right toggle-password">👁️</span>
+          </div>
+        </div>
+
+        <button type="submit" id="registerBtn" class="btn btn-primary btn-full btn-lg">
+          Create Account
+        </button>
+
+        <p class="text-center text-sm text-muted" style="margin-top:12px">
+          Already have an account?
+          <a href="#" style="color:var(--accent);font-weight:600;text-decoration:none"
+            onclick="document.querySelector('[data-tab=login-form]').click();return false">
+            Sign in
+          </a>
+        </p>
+      </form>
+
+    </div>
+  </div>
+
+  <!-- Firebase SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="../js/firebase-config.js"></script>
+  <script src="../js/auth.js"></script>
+</body>
+
+</html>
