@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Account, Recurring, Txn, TxnType, Who } from './lib/types';
 import { useBook, whoName } from './lib/store';
-import { clean, dayIn, inr, newId, toInput, toPaise, today, ymOf } from './lib/format';
-import { balance, splitEmi, type Due } from './lib/ledger';
+import { addMonths, clean, dayIn, inr, newId, showMonth, toInput, toPaise, today, ymOf } from './lib/format';
+import { balance, owedFor, splitEmi, type Due } from './lib/ledger';
 import { AccountSelect, Field, Modal, Seg } from './ui';
 
 const TYPES: [Exclude<TxnType, 'ADJUST'>, string][] = [['EXPENSE', 'OUTGOING'], ['INCOME', 'INCOMING'], ['TRANSFER', 'TRANSFER'], ['EMI', 'LOAN EMI']];
@@ -124,11 +124,16 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
   const [worth, setWorth] = useState(acc?.kind === 'INVEST' ? toInput(now) : ''); const [limit, setLimit] = useState(toInput(acc?.limit));
   const [err, setErr] = useState(''); const [sure, setSure] = useState(false);
   const set = (p: Partial<Account>) => setA({ ...a, ...p });
+  const [emi, setEmi] = useState(''); const [left, setLeft] = useState(''); const [next, setNext] = useState(''); const [pay, setPay] = useState<string>();
+  const plan = a.kind === 'LOAN' && !Object.values(book.recurring).some(r => r.type === 'EMI' && r.to === acc?.id);
+  const emiP = plan && emi ? toPaise(emi) : undefined, n = /^\d{1,3}$/.test(left) ? +left : 0;
+  const worked = emiP && emiP > 0 && n > 0 ? owedFor(emiP, n, a.rate ?? 0) : undefined;
   const debt = a.kind === 'CARD' || a.kind === 'LOAN', T = ACC_TYPES.find(t => t.kind === a.kind && t.sub === a.sub) ?? ACC_TYPES[0];
   const uses = acc ? txns.filter(t => t.from === acc.id || t.to === acc.id).length : 0;
   function submit(e: FormEvent) {
     e.preventDefault();
-    const o = toPaise(open || '0'), l = limit ? toPaise(limit) : undefined, w = worth ? toPaise(worth) : undefined, k = a.kind!;
+    if (plan && (emi || left || next) && !(worked && next)) return setErr('FILL IN THE EMI AMOUNT, EMIS LEFT AND NEXT EMI DATE, OR LEAVE ALL THREE BLANK.');
+    const o = a.kind === 'LOAN' && !open && worked ? worked : toPaise(open || '0'), l = limit ? toPaise(limit) : undefined, w = worth ? toPaise(worth) : undefined, k = a.kind!;
     if (o === null || l === null || w === null) return setErr('ENTER AMOUNTS AS NUMBERS, LIKE 12500 OR 12500.50.');
     const name = clean(a.name ?? '');
     if (Object.values(book.accounts).some(x => x.id !== acc?.id && x.name === name)) return setErr('ANOTHER ACCOUNT ALREADY HAS THIS NAME.');
@@ -138,6 +143,10 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
     if (k === 'CARD') Object.assign(v, { limit: l, stmtDay: a.stmtDay ?? 1, dueDay: a.dueDay ?? 20 });
     if (k === 'LOAN') v.rate = a.rate ?? 0;
     put(['accounts', id], v);
+    if (plan && worked && next) {
+      const rid = newId();
+      put(['recurring', rid], { id: rid, name: `${name} EMI`, type: 'EMI', amount: emiP, day: +next.slice(8), start: ymOf(next), end: addMonths(ymOf(next), n - 1), from: pay || undefined, to: id, who: v.owner });
+    }
     // A new market value is kept as a dated entry, so past values stay in the history.
     const diff = k === 'INVEST' && w !== undefined && (!acc || worth !== toInput(now)) ? w - balance(v, txns, today()) : 0;
     if (diff) saveTxn({ id: newId(), type: 'ADJUST', date: today(), amount: diff, to: id, who: v.owner, by: user!.uid, at: Date.now(), note: 'VALUE UPDATED' });
@@ -153,14 +162,22 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
       <form className="form" onSubmit={submit}>
         <Field label="ACCOUNT NAME" wide><input autoFocus={!acc} required maxLength={60} value={a.name ?? ''} onChange={e => set({ name: e.target.value })} placeholder={T.eg} /></Field>
         <Field label="TYPE"><select value={T.label} onChange={e => { const t = ACC_TYPES.find(x => x.label === e.target.value)!; set({ kind: t.kind, sub: t.sub }); }}>{ACC_TYPES.map(t => <option key={t.label}>{t.label}</option>)}</select></Field>
-        <Field label={debt ? 'AMOUNT OWED AT THE START' : a.kind === 'INVEST' ? 'AMOUNT ALREADY INVESTED' : 'STARTING BALANCE'}><input inputMode="decimal" value={open} onChange={e => setOpen(e.target.value)} placeholder="0" /></Field>
+        {a.kind !== 'LOAN' && <Field label={debt ? 'AMOUNT OWED NOW' : a.kind === 'INVEST' ? 'AMOUNT ALREADY INVESTED' : 'STARTING BALANCE'}><input inputMode="decimal" value={open} onChange={e => setOpen(e.target.value)} placeholder="0" /></Field>}
         {a.kind === 'INVEST' && <Field label="CURRENT VALUE" hint="WHAT IT IS WORTH TODAY. UPDATE IT WHENEVER YOU LIKE." wide><input inputMode="decimal" value={worth} onChange={e => setWorth(e.target.value)} placeholder="SAME AS INVESTED" /></Field>}
         {a.kind === 'CARD' && <>
           <Field label="CREDIT LIMIT" wide><input inputMode="decimal" value={limit} onChange={e => setLimit(e.target.value)} placeholder="OPTIONAL" /></Field>
           <Field label="STATEMENT DAY"><input type="number" min={1} max={31} placeholder="1" value={a.stmtDay ?? ''} onChange={e => set({ stmtDay: +e.target.value || undefined })} /></Field>
           <Field label="PAYMENT DUE DAY"><input type="number" min={1} max={31} placeholder="20" value={a.dueDay ?? ''} onChange={e => set({ dueDay: +e.target.value || undefined })} /></Field>
         </>}
-        {a.kind === 'LOAN' && <Field label="INTEREST % PER YEAR" wide><input type="number" min={0} max={60} step="0.01" placeholder="0" value={a.rate ?? ''} onChange={e => set({ rate: e.target.value === '' ? undefined : +e.target.value })} /></Field>}
+        {a.kind === 'LOAN' && plan && <>
+          <p className="wide help">ONLY ENTER WHAT IS LEFT. EMIS YOU HAVE ALREADY PAID ARE NOT NEEDED.</p>
+          <Field label="EMI AMOUNT"><input inputMode="decimal" value={emi} onChange={e => setEmi(e.target.value)} placeholder="10000" /></Field>
+          <Field label="EMIS LEFT TO PAY"><input inputMode="numeric" maxLength={3} value={left} onChange={e => setLeft(e.target.value.trim())} placeholder="5" /></Field>
+          <Field label="NEXT EMI DATE" hint={next && n > 0 && `LAST EMI IN ${showMonth(addMonths(ymOf(next), n - 1))}`}><input type="date" value={next} onChange={e => setNext(e.target.value)} /></Field>
+          <Field label="USUALLY PAID FROM"><AccountSelect book={book} value={pay} onChange={setPay} kinds={['BANK', 'CASH', 'CARD']} required={false} empty="CHOOSE LATER" /></Field>
+        </>}
+        {a.kind === 'LOAN' && <Field label="AMOUNT OWED NOW" hint={plan ? worked ? `LEAVE BLANK TO USE ${inr(worked)}, OR TYPE THE FIGURE FROM YOUR BANK` : 'WORKED OUT FROM THE EMIS IF LEFT BLANK' : 'WHEN YOU ADDED THE LOAN'}><input inputMode="decimal" value={open} onChange={e => setOpen(e.target.value)} placeholder={worked ? toInput(worked) : '0'} /></Field>}
+        {a.kind === 'LOAN' && <Field label="INTEREST % PER YEAR" hint="0 FOR A NO COST EMI"><input type="number" min={0} max={60} step="0.01" placeholder="0" value={a.rate ?? ''} onChange={e => set({ rate: e.target.value === '' ? undefined : +e.target.value })} /></Field>}
         <div className="field wide"><span>WHOSE</span><WhoSeg value={a.owner!} set={owner => set({ owner })} /></div>
         <Field label="START DATE (OPTIONAL)" hint="ENTRIES BEFORE THIS DATE WILL NOT CHANGE THE BALANCE. BLANK COUNTS EVERY ENTRY." wide><input type="date" value={a.openingDate ?? ''} onChange={e => set({ openingDate: e.target.value })} /></Field>
         {acc && <label className="check wide"><input type="checkbox" checked={!!a.closed} onChange={e => set({ closed: e.target.checked })} />CLOSED: KEEP THE HISTORY, HIDE IT FROM NEW ENTRIES</label>}
@@ -191,6 +208,7 @@ export function ActualForm({ acc, onClose }: { acc: Account; onClose: () => void
   );
 }
 
+export const EVERY: Record<number, string> = { 1: 'EVERY MONTH', 3: 'EVERY 3 MONTHS', 6: 'EVERY 6 MONTHS', 12: 'EVERY YEAR' };
 export function RecurringForm({ rec, onClose }: { rec?: Recurring; onClose: () => void }) {
   const { book, put, say, me } = useBook();
   const [r, setR] = useState<Partial<Recurring>>(rec ?? { type: 'EXPENSE', day: 5, start: ymOf(today()), who: me });
@@ -204,12 +222,12 @@ export function RecurringForm({ rec, onClose }: { rec?: Recurring; onClose: () =
     if (r.type === 'TRANSFER' && r.from === r.to) return setErr('CHOOSE TWO DIFFERENT ACCOUNTS.');
     if (r.end && r.end < r.start!) return setErr('THE LAST MONTH IS BEFORE THE FIRST MONTH.');
     const id = rec?.id ?? newId();
-    put(['recurring', id], { id, name: clean(r.name!), type: r.type, amount, day: r.day, start: r.start, end: r.end || undefined, who: r.who, skips: r.skips,
+    put(['recurring', id], { id, name: clean(r.name!), type: r.type, amount, day: r.day, every: r.every && r.every > 1 ? r.every : undefined, start: r.start, end: r.end || undefined, who: r.who, skips: r.skips,
       from: inc ? undefined : r.from, to: r.type === 'EXPENSE' ? undefined : r.to, cat: withCat ? r.cat : undefined });
     say('SAVED'); onClose();
   }
   return (
-    <Modal title={rec ? 'EDIT MONTHLY ITEM' : 'NEW MONTHLY ITEM'} onClose={onClose}>
+    <Modal title={rec ? 'EDIT REPEATING ITEM' : 'NEW REPEATING ITEM'} onClose={onClose}>
       <form className="form" onSubmit={submit}>
         <Seg label="TYPE" value={r.type!} onChange={type => set({ type, cat: undefined, to: undefined })} options={[['EXPENSE', 'BILL'], ['EMI', 'LOAN EMI'], ['TRANSFER', 'SIP / MOVE'], ['INCOME', 'SALARY']]} />
         <Field label="NAME"><input required maxLength={60} value={r.name ?? ''} onChange={e => set({ name: e.target.value })} /></Field>
@@ -217,8 +235,9 @@ export function RecurringForm({ rec, onClose }: { rec?: Recurring; onClose: () =
         {!inc && <Field label="USUALLY PAID FROM" hint="YOU CAN CHANGE THIS EACH MONTH"><AccountSelect book={book} value={r.from} onChange={from => set({ from })} kinds={['BANK', 'CASH', 'CARD', 'INVEST']} /></Field>}
         {r.type !== 'EXPENSE' && <Field label={r.type === 'EMI' ? 'LOAN' : inc ? 'RECEIVED IN' : 'TO'}><AccountSelect book={book} value={r.to} onChange={to => set({ to })} kinds={r.type === 'EMI' ? ['LOAN'] : inc ? ['BANK', 'CASH'] : undefined} /></Field>}
         {withCat && <Field label="CATEGORY"><select required value={r.cat ?? ''} onChange={e => set({ cat: e.target.value })}><option value="">CHOOSE CATEGORY</option>{Object.values(book.categories).filter(c => c.kind === r.type && !c.hidden).sort((a, b) => a.name.localeCompare(b.name)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+        <Field label="REPEATS"><select value={r.every ?? 1} onChange={e => set({ every: +e.target.value })}>{Object.entries(EVERY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="DAY OF MONTH"><select value={r.day} onChange={e => set({ day: +e.target.value })}>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}<option value={0}>LAST DAY</option></select></Field>
-        <Field label="FIRST MONTH"><input type="month" required value={r.start} onChange={e => set({ start: e.target.value })} /></Field>
+        <Field label="FIRST MONTH" hint={(r.every ?? 1) > 1 && r.start && `THEN ${showMonth(addMonths(r.start, r.every!))}, ${showMonth(addMonths(r.start, r.every! * 2))}`}><input type="month" required value={r.start} onChange={e => set({ start: e.target.value })} /></Field>
         <Field label="LAST MONTH" hint="LEAVE BLANK IF IT NEVER ENDS"><input type="month" value={r.end ?? ''} onChange={e => set({ end: e.target.value })} /></Field>
         <div className="field wide"><span>WHOSE</span><WhoSeg value={r.who!} set={who => set({ who })} /></div>
         {err && <p className="err wide" role="alert">{err}</p>}

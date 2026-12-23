@@ -3,7 +3,7 @@ import { useBook, whoName } from '../lib/store';
 import type { Goal, Recurring } from '../lib/types';
 import { addMonths, clean, inr, newId, showMonth, toInput, toPaise, today, ymOf } from '../lib/format';
 import { balance, duesFor, monthSum, spendBy } from '../lib/ledger';
-import { monthDay, RecurringForm } from '../forms';
+import { EVERY, monthDay, RecurringForm } from '../forms';
 import { AccountSelect, Field, Icon, Meter, Modal, Money, MonthNav, sortAcc } from '../ui';
 import { DueRow } from './Home';
 
@@ -14,8 +14,8 @@ export function Monthly() {
   return <>
     <header className="page-head"><h1>BILLS & SALARY</h1><div className="row"><MonthNav ym={ym} set={setYm} /><button className="btn" onClick={() => setForm({})}><Icon n="plus" />ADD</button></div></header>
     <section className="panel"><h2>{showMonth(ym)}</h2>
-      {dues.length === 0 ? <p className="empty">ADD RENT, EMIS, SIPS AND SALARIES ONCE. THEY SHOW UP EVERY MONTH, AND YOU PICK WHOSE ACCOUNT PAID.</p> : <><p className="help">COMING IN {inr(sum(true), false)} · GOING OUT {inr(sum(false), false)}</p><ul className="lines">{dues.map(d => <DueRow key={d.r.id} d={d} />)}</ul></>}</section>
-    {all.length > 0 && <section className="panel"><h2>ALL MONTHLY ITEMS</h2><ul className="lines">{all.map(r => <li key={r.id}><button className="line" onClick={() => setForm({ rec: r })}><div className="grow"><b>{r.name}</b><small>{[monthDay(r), book.accounts[r.from ?? '']?.name, r.to && `TO ${book.accounts[r.to]?.name}`, whoName(book, r.who), r.end && `UNTIL ${showMonth(r.end)}`].filter(Boolean).join(' · ')}</small></div><Money p={r.type === 'INCOME' ? r.amount : -r.amount} sign /></button></li>)}</ul></section>}
+      {dues.length === 0 ? <p className="empty">ADD RENT, EMIS, SIPS AND SALARIES ONCE. THEY SHOW UP WHEN DUE, AND YOU PICK WHOSE ACCOUNT PAID. SALARY PAID IN TWO PARTS? ADD ONE ITEM FOR EVERY MONTH AND ONE FOR EVERY 3 MONTHS.</p> : <><p className="help">COMING IN {inr(sum(true), false)} · GOING OUT {inr(sum(false), false)}</p><ul className="lines">{dues.map(d => <DueRow key={d.r.id} d={d} />)}</ul></>}</section>
+    {all.length > 0 && <section className="panel"><h2>ALL REPEATING ITEMS</h2><ul className="lines">{all.map(r => <li key={r.id}><button className="line" onClick={() => setForm({ rec: r })}><div className="grow"><b>{r.name}</b><small>{[(r.every ?? 1) > 1 && EVERY[r.every!], monthDay(r), book.accounts[r.from ?? '']?.name, r.to && `TO ${book.accounts[r.to]?.name}`, whoName(book, r.who), r.end && `UNTIL ${showMonth(r.end)}`].filter(Boolean).join(' · ')}</small></div><Money p={r.type === 'INCOME' ? r.amount : -r.amount} sign /></button></li>)}</ul></section>}
     {form && <RecurringForm {...form} onClose={() => setForm(null)} />}
   </>;
 }

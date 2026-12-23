@@ -37,6 +37,7 @@ export const addMonths = (ym: string, n: number) => {
   const i = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n;
   return `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`;
 };
+export const monthsBetween = (a: string, b: string) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + +b.slice(5, 7) - +a.slice(5, 7);
 export const daysIn = (ym: string) => new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
 /** Day 0, or a day the month does not have, means its last day. */
 export const dayIn = (ym: string, day: number) => `${ym}-${pad(day === 0 ? daysIn(ym) : Math.min(day, daysIn(ym)))}`;

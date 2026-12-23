@@ -25,6 +25,7 @@ export interface Recurring {
   id: string; name: string; type: Exclude<TxnType, 'ADJUST'>; amount: number;
   day: number;                         // 0 = last day of the month
   start: string; end?: string;
+  every?: number;                      // months between repeats, counted from start; 1 if missing
   from?: string; to?: string; cat?: string; who: Who;
   skips?: Record<string, boolean>;
 }

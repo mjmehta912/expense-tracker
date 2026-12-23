@@ -88,7 +88,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const [m, t] of months) b.set(doc(db, 'households', hid!, 'months', m), { t }, { mergeFields: Object.keys(t).map(k => new FieldPath('t', k)) });
         const main: Record<string, Record<string, unknown>> = { accounts: { [id]: deleteField() } }, paths = [new FieldPath('accounts', id)];
         for (const r of Object.values(book!.recurring)) if (r.from === id || r.to === id) {
-          (main.recurring ??= {})[r.id] = { ...r, from: r.from === id ? undefined : r.from, to: r.to === id ? undefined : r.to }; paths.push(new FieldPath('recurring', r.id));
+          (main.recurring ??= {})[r.id] = r.type === 'EMI' && r.to === id ? deleteField() : { ...r, from: r.from === id ? undefined : r.from, to: r.to === id ? undefined : r.to }; paths.push(new FieldPath('recurring', r.id));
         }
         for (const g of Object.values(book!.goals)) if (g.account === id) { (main.goals ??= {})[g.id] = { ...g, account: undefined }; paths.push(new FieldPath('goals', g.id)); }
         b.set(doc(db, 'households', hid!, 'book', 'main'), main, { mergeFields: paths });

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { balance, cardState, detach, duesFor, flow, invested, monthSum, splitEmi, totals } from '../src/lib/ledger';
+import { balance, cardState, detach, duesFor, flow, invested, emisLeft, monthSum, owedFor, splitEmi, totals } from '../src/lib/ledger';
 import { addMonths, clean, dayIn, inr, toPaise } from '../src/lib/format';
 import type { Account, Book, Txn } from '../src/lib/types';
 
@@ -71,4 +71,19 @@ test('deleting an account never changes another balance', () => {
     for (const a of [bank, card, mf, loan]) if (a.id !== id) expect(balance(a, after)).toBe(balance(a, t));
   }
   expect(monthSum(t.map(x => detach('l', t, book).changed.find(y => y.id === x.id) ?? x), '2026-12', book).spent).toBe(5150);
+});
+
+test('a loan joined midway: 5 EMIs left are worked out and end at exactly zero', () => {
+  expect(owedFor(1000000, 5, 0)).toBe(5000000);
+  for (const rate of [0, 9, 12.75, 24]) {
+    const l = acc('l', 'LOAN', -owedFor(1000000, 5, rate), { openingDate: '' });
+    const b: Book = { ...book, accounts: { l }, recurring: { r: { id: 'r', name: 'R', type: 'EMI', amount: 1000000, day: 5, start: '2027-01', end: '2027-05', to: 'l', who: 'p1' } } };
+    const t: Txn[] = [];
+    for (let i = 1; i <= 5; i++) { expect(emisLeft('l', b, t)!.left).toBe(6 - i); t.push(tx('EMI', `2027-0${i}-05`, 1000000, { to: 'l', principal: splitEmi(-balance(l, t), rate, 1000000).principal, rec: 'r', recMonth: `2027-0${i}` })); }
+    expect(balance(l, t)).toBe(0); expect(emisLeft('l', b, t)!.left).toBe(0); expect(duesFor('2027-06', b, t)).toEqual([]);
+  }
+});
+test('quarterly salary comes up every third month, across the year end', () => {
+  const b: Book = { ...book, recurring: { q: { id: 'q', name: 'Q', type: 'INCOME', amount: 1, day: 10, start: '2026-10', every: 3, to: 'b', who: 'p1' } } };
+  expect(['2026-07', '2026-10', '2026-11', '2026-12', '2027-01', '2027-04', '2027-05'].filter(m => duesFor(m, b, []).length)).toEqual(['2026-10', '2027-01', '2027-04']);
 });

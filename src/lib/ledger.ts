@@ -1,5 +1,5 @@
 import type { Account, Book, Recurring, Txn } from './types';
-import { addDays, addMonths, dayIn, ymOf } from './format';
+import { addDays, addMonths, dayIn, monthsBetween, ymOf } from './format';
 
 /** How one entry moves one account. */
 export function delta(t: Txn, acc: string): number {
@@ -54,7 +54,23 @@ export function cardState(a: Account, txns: Txn[], now: string): CardState {
 /** Interest for one month on what is still owed; the rest of the EMI is principal. */
 export function splitEmi(owed: number, rate: number, emi: number) {
   const interest = Math.min(emi, Math.round((Math.max(0, owed) * rate) / 1200));
-  return { interest, principal: Math.min(Math.max(0, owed), emi - interest) };
+  const principal = Math.min(Math.max(0, owed), emi - interest);
+  // Let the last EMI clear the paise left over from rounding.
+  return { interest, principal: owed - principal < 100 ? Math.min(Math.max(0, owed), emi) : principal };
+}
+/** What is owed today when this many EMIs are still to be paid. */
+export function owedFor(emi: number, left: number, rate: number) {
+  const i = rate / 1200;
+  return Math.round(i ? (emi * (1 - (1 + i) ** -left)) / i : emi * left);
+}
+/** EMIs still to pay on a loan, from its repeating item. */
+export function emisLeft(loan: string, book: Book, txns: Txn[]) {
+  const r = Object.values(book.recurring).find(x => x.type === 'EMI' && x.to === loan && x.end);
+  if (!r) return undefined;
+  const done = new Set(txns.filter(t => t.rec === r.id).map(t => t.recMonth));
+  let left = 0;
+  for (let m = r.start; m <= r.end!; m = addMonths(m, r.every ?? 1)) if (!done.has(m)) left++;
+  return { left, end: r.end! };
 }
 
 export const isSpend = (t: Txn) => t.type === 'EXPENSE' || t.type === 'EMI';
@@ -86,7 +102,7 @@ export interface Due { r: Recurring; ym: string; date: string; txn?: Txn; skippe
 export function duesFor(ym: string, book: Book, txns: Txn[]): Due[] {
   const done = new Map(txns.filter(t => t.rec).map(t => [`${t.rec}|${t.recMonth}`, t]));
   return Object.values(book.recurring)
-    .filter(r => ym >= r.start && (!r.end || ym <= r.end))
+    .filter(r => ym >= r.start && (!r.end || ym <= r.end) && monthsBetween(r.start, ym) % (r.every ?? 1) === 0)
     .map(r => ({ r, ym, date: dayIn(ym, r.day), txn: done.get(`${r.id}|${ym}`), skipped: !!r.skips?.[ym] }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.r.name.localeCompare(b.r.name));
 }
