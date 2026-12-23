@@ -2,6 +2,56 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ---------- HOUSEHOLD BOOK (current app) ----------
+    function signedIn() { return request.auth != null; }
+    function household(hid) { return get(/databases/$(database)/documents/households/$(hid)).data; }
+    function isMember(hid) { return signedIn() && request.auth.uid in household(hid).members; }
+
+    // Which book a person belongs to
+    match /profiles/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /households/{hid} {
+      allow get: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['members', 'owner', 'createdAt'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members.keys().hasOnly([request.auth.uid]);
+      // Joining: add only yourself, with a live one-time invite that is deleted in the same write.
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'joinedWith'])
+        && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.members.diff(resource.data.members).addedKeys().hasOnly([request.auth.uid])
+        && !(request.auth.uid in resource.data.members)
+        && request.resource.data.members.size() <= 2
+        && invite(request.resource.data.joinedWith).hid == hid
+        && invite(request.resource.data.joinedWith).expires > request.time
+        && !existsAfter(/databases/$(database)/documents/invites/$(request.resource.data.joinedWith));
+
+      match /book/{docId} {
+        allow read: if isMember(hid);
+        // Checked after the write, so starting or joining a book is one all-or-nothing step.
+        allow create, update: if signedIn()
+          && request.auth.uid in getAfter(/databases/$(database)/documents/households/$(hid)).data.members;
+      }
+      match /months/{ym} {
+        allow read: if isMember(hid);
+        allow create, update: if isMember(hid)
+          && ym.matches('^[0-9]{4}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly(['t']);
+      }
+    }
+
+    function invite(code) { return get(/databases/$(database)/documents/invites/$(code)).data; }
+    match /invites/{code} {
+      allow get: if signedIn();   // never listable: you must know the code
+      allow create: if signedIn() && code.size() >= 10 && isMember(request.resource.data.hid);
+      allow delete: if signedIn() && request.auth.uid in
+        getAfter(/databases/$(database)/documents/households/$(resource.data.hid)).data.members;
+    }
+
+    // ---------- OLD APP (kept so earlier data stays private to its owner) ----------
     // Users collection - each user can only read/write their own doc
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;

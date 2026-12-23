@@ -1,5 +1,30 @@
 {
+  "name": "expense-tracker",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:emu": "VITE_EMU=1 vite --port 5199 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run tests/ledger.test.ts",
+    "test:rules": "firebase emulators:exec --project demo-book --only firestore \"vitest run tests/rules.test.ts\"",
+    "deploy": "npm test && npm run build && firebase deploy --only hosting,firestore"
+  },
   "dependencies": {
-    "firebase": "^12.10.0"
+    "@fontsource-variable/archivo": "^5.3.1",
+    "firebase": "^13.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^4.1.12"
   }
 }

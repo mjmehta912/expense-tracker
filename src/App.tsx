@@ -1,0 +1,56 @@
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useStore } from './lib/store';
+import type { Txn } from './lib/types';
+import { Icon } from './ui';
+import { EntryForm, type Draft } from './forms';
+import { Welcome, StartBook } from './pages/Welcome';
+import { Home } from './pages/Home';
+import { Entries } from './pages/Entries';
+import { Accounts } from './pages/Accounts';
+import { Monthly, Targets } from './pages/Plan';
+import { Reports, Settings } from './pages/Reports';
+
+interface Nav { go: (hash: string) => void; q: URLSearchParams; add: (d?: Draft) => void; edit: (t: Txn) => void }
+const NavCtx = createContext<Nav>(null!);
+export const useNav = () => useContext(NavCtx);
+
+const PAGES = [['home', 'HOME', Home, 'home'], ['entries', 'ENTRIES', Entries, 'list'], ['accounts', 'ACCOUNTS', Accounts, 'wallet'], ['monthly', 'BILLS & SALARY', Monthly, 'bill'], ['targets', 'TARGETS', Targets, 'target'], ['reports', 'REPORTS', Reports, 'chart'], ['settings', 'SETTINGS', Settings, 'gear']] as const;
+
+export function App() {
+  const s = useStore();
+  const [hash, setHash] = useState(location.hash.slice(1) || 'home');
+  const [form, setForm] = useState<{ draft: Draft; old?: Txn } | null>(null);
+  useEffect(() => { const f = () => { setHash(location.hash.slice(1) || 'home'); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  const nav = useMemo<Nav>(() => ({
+    go: h => { location.hash = h; }, q: new URLSearchParams(hash.split('?')[1] ?? ''),
+    add: (draft = {}) => setForm({ draft }), edit: t => setForm({ draft: t, old: t }),
+  }), [hash]);
+  const toast = <div className="toast-wrap" role="status">{s.toast && <div className="toast">{s.toast.text}{s.toast.undo && <button onClick={s.toast.undo}>UNDO</button>}</div>}</div>;
+
+  if (s.user === undefined || (s.user && s.hid === undefined)) return <><div className="splash">OPENING YOUR BOOK…</div>{toast}</>;
+  if (!s.user) return <Welcome />;
+  if (!s.hid) return <><StartBook />{toast}</>;
+  if (!s.ready) return <><div className="splash">OPENING YOUR BOOK…</div>{toast}</>;
+
+  const id = hash.split('?')[0], page = PAGES.find(p => p[0] === id) ?? PAGES[0], Page = page[2];
+  const link = (p: (typeof PAGES)[number], label = p[1] as string) => <a key={p[0]} href={'#' + p[0]} aria-current={p === page ? 'page' : undefined}><Icon n={p[3]} /><span>{label}</span></a>;
+  return (
+    <NavCtx.Provider value={nav}>
+      <div className="shell">
+        <nav className="side" aria-label="MAIN">
+          <div className="brand">GHAR KHATA<small>{s.book!.people.p1.name} & {s.book!.people.p2.name}</small></div>
+          <button className="btn add" onClick={() => nav.add()}><Icon n="plus" />NEW ENTRY</button>
+          {PAGES.map(p => link(p))}
+        </nav>
+        <main><div className="more">{PAGES.slice(4).map(p => <a key={p[0]} className="btn small" href={'#' + p[0]} aria-current={p === page ? 'page' : undefined}>{p[1]}</a>)}</div><Page /></main>
+        <nav className="tabs" aria-label="MAIN">
+          {link(PAGES[0])}{link(PAGES[1])}
+          <button className="fab" aria-label="NEW ENTRY" onClick={() => nav.add()}><Icon n="plus" /></button>
+          {link(PAGES[2])}{link(PAGES[3], 'BILLS')}
+        </nav>
+      </div>
+      {form && <EntryForm {...form} onClose={() => setForm(null)} />}
+      {toast}
+    </NavCtx.Provider>
+  );
+}

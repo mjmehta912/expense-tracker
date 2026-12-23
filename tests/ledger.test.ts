@@ -1,0 +1,56 @@
+import { expect, test } from 'vitest';
+import { balance, cardState, duesFor, invested, monthSum, splitEmi, totals } from '../src/lib/ledger';
+import { addMonths, clean, dayIn, inr, toPaise } from '../src/lib/format';
+import type { Account, Book, Txn } from '../src/lib/types';
+
+const acc = (id: string, kind: Account['kind'], opening: number, x: Partial<Account> = {}): Account =>
+  ({ id, name: id, kind, owner: 'p1', opening, openingDate: '2026-12-01', order: 0, ...x });
+let n = 0;
+const tx = (type: Txn['type'], date: string, amount: number, x: Partial<Txn> = {}): Txn =>
+  ({ id: 't' + n++, type, date, period: date.slice(0, 7), amount, who: 'p1', by: 'u', at: 0, ...x });
+
+const bank = acc('b', 'BANK', 100000), card = acc('c', 'CARD', -20000, { limit: 100000, stmtDay: 15, dueDay: 5 });
+const mf = acc('m', 'INVEST', 60000, { cost: 50000 }), loan = acc('l', 'LOAN', -1200000, { rate: 12 });
+const book: Book = { people: { p1: { name: 'A' }, p2: { name: 'B' } }, accounts: { b: bank, c: card, m: mf, l: loan }, categories: {}, recurring: {}, budgets: {}, goals: {} };
+
+test('paying a card bill is not spending', () => {
+  const t = [tx('EXPENSE', '2026-12-10', 5000, { from: 'c' }), tx('TRANSFER', '2026-12-20', 25000, { from: 'b', to: 'c' })];
+  expect(monthSum(t, '2026-12', book)).toEqual({ income: 0, spent: 5000, invested: 0 });
+  expect(balance(card, t)).toBe(0); expect(balance(bank, t)).toBe(75000);
+});
+test('card billed and unbilled', () => {
+  const t = [tx('EXPENSE', '2026-12-10', 5000, { from: 'c' }), tx('EXPENSE', '2026-12-18', 3000, { from: 'c' }), tx('TRANSFER', '2026-12-20', 10000, { from: 'b', to: 'c' })];
+  expect(cardState(card, t, '2026-12-23')).toEqual({ owed: 18000, billed: 15000, unbilled: 3000, stmt: '2026-12-15', due: '2027-01-05', left: 82000 });
+});
+test('emi splits, loan falls by principal, whole emi is spending', () => {
+  const s = splitEmi(1200000, 12, 50000);
+  expect(s).toEqual({ interest: 12000, principal: 38000 });
+  const t = [tx('EMI', '2026-12-05', 50000, { from: 'b', to: 'l', principal: s.principal })];
+  expect(balance(loan, t)).toBe(-1162000); expect(balance(bank, t)).toBe(50000);
+  expect(monthSum(t, '2026-12', book).spent).toBe(50000);
+  expect(splitEmi(1000, 12, 50000).principal).toBe(1000);
+});
+test('investing moves money, a new value changes gain only', () => {
+  const t = [tx('TRANSFER', '2026-12-05', 10000, { from: 'b', to: 'm' }), tx('ADJUST', '2026-12-06', 2500, { to: 'm' })];
+  expect(monthSum(t, '2026-12', book)).toEqual({ income: 0, spent: 0, invested: 10000 });
+  expect([balance(mf, t), invested(mf, t)]).toEqual([72500, 60000]);
+  expect(totals(book, t, '2026-12-31').net).toBe(100000 - 20000 + 60000 - 1200000 + 2500);
+});
+test('entries before the opening date do not move the balance', () =>
+  expect(balance(bank, [tx('EXPENSE', '2026-11-30', 5000, { from: 'b' })])).toBe(100000));
+test('last day, short months, year wrap', () => {
+  expect(dayIn('2027-02', 0)).toBe('2027-02-28'); expect(dayIn('2027-02', 31)).toBe('2027-02-28');
+  expect(addMonths('2026-12', 1)).toBe('2027-01'); expect(addMonths('2026-01', -1)).toBe('2025-12');
+});
+test('a bill is settled for its own month even when paid late', () => {
+  const b = { ...book, recurring: { r: { id: 'r', name: 'R', type: 'EXPENSE' as const, amount: 1, day: 0, start: '2026-11', who: 'p1' as const } } };
+  const t = [tx('EXPENSE', '2027-01-02', 1, { rec: 'r', recMonth: '2026-12' })];
+  expect(duesFor('2026-12', b, t)[0].txn).toBeTruthy(); expect(duesFor('2027-01', b, t)[0].txn).toBeUndefined();
+  expect(duesFor('2026-10', b, t)).toEqual([]);
+});
+test('text and money input', () => {
+  expect(clean('  big   bazaar ')).toBe('BIG BAZAAR');
+  expect(toPaise('₹1,20,000.50')).toBe(12000050); expect(toPaise('120+45.5')).toBe(16550);
+  expect(toPaise('abc')).toBeNull(); expect(toPaise('')).toBeNull(); expect(toPaise('0.29')).toBe(29);
+  expect(inr(12000050)).toBe('₹1,20,000.50'); expect(inr(-500)).toBe('−₹5');
+});
