@@ -1,7 +1,7 @@
 import type { Category } from './types';
 import { newId } from './format';
-const EXP = ['GROCERIES', 'MILK & DAIRY', 'EATING OUT', 'RENT & MAINTENANCE', 'ELECTRICITY & GAS', 'MOBILE & INTERNET', 'FUEL', 'TRAVEL', 'SHOPPING', 'HEALTH', 'INSURANCE', 'EDUCATION', 'FAMILY & GIFTS', 'ENTERTAINMENT', 'HOUSEHOLD HELP', 'LOAN EMI', 'TAX & FEES', 'MISCELLANEOUS'];
-const INC = ['SALARY', 'BONUS', 'INTEREST & DIVIDEND', 'REFUND & CASHBACK', 'OTHER INCOME'];
+const EXP = ['RENT', 'FOOD', 'GROCERIES', 'BILLS', 'SHOPPING', 'TRAVEL', 'FUEL', 'LOAN EMI', 'MEDICAL', 'OTHER'];
+const INC = ['SALARY', 'BUSINESS INCOME', 'DIVIDEND', 'INTEREST', 'OTHER INCOME'];
 export function seedCategories(): Record<string, Category> {
   const r: Record<string, Category> = {};
   for (const [kind, names] of [['EXPENSE', EXP], ['INCOME', INC]] as const)

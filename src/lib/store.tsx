@@ -4,6 +4,7 @@ import { collection, deleteField, doc, FieldPath, getDoc, onSnapshot, serverTime
 import { auth, db } from './firebase';
 import type { Book, Txn, Who } from './types';
 import { ymOf } from './format';
+import { detach } from './ledger';
 
 interface Toast { text: string; undo?: () => void }
 interface Store {
@@ -12,6 +13,7 @@ interface Store {
   book: Book | null; txns: Txn[]; ready: boolean; me: 'p1' | 'p2';
   toast: Toast | null; say: (text: string, undo?: () => void) => void;
   saveTxn: (t: Txn, old?: Txn) => void; removeTxn: (t: Txn) => void;
+  dropAccount: (id: string) => void;
   put: (path: string[], value: unknown) => void;      // undefined deletes
   startBook: (b: Book) => Promise<void>; join: (code: string) => Promise<void>; invite: () => Promise<string>;
 }
@@ -75,6 +77,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeTxn: t => {
         setDoc(month(t), nest(['t', t.id], deleteField()), { mergeFields: [new FieldPath('t', t.id)] }).catch(fail);
         say('ENTRY DELETED', () => { saveTxn(t); setToast(null); });
+      },
+      // One write for everything, so a half-deleted account cannot happen.
+      dropAccount: id => {
+        const { gone, changed } = detach(id, txns, book!, Object.values(book!.categories).find(c => c.name === 'LOAN EMI')?.id);
+        const months = new Map<string, Record<string, unknown>>();
+        const set = (t: Txn, v: unknown) => { const m = ymOf(t.date); months.set(m, { ...months.get(m), [t.id]: v }); };
+        gone.forEach(t => set(t, deleteField())); changed.forEach(t => set(t, t));
+        const b = writeBatch(db);
+        for (const [m, t] of months) b.set(doc(db, 'households', hid!, 'months', m), { t }, { mergeFields: Object.keys(t).map(k => new FieldPath('t', k)) });
+        const main: Record<string, Record<string, unknown>> = { accounts: { [id]: deleteField() } }, paths = [new FieldPath('accounts', id)];
+        for (const r of Object.values(book!.recurring)) if (r.from === id || r.to === id) {
+          (main.recurring ??= {})[r.id] = { ...r, from: r.from === id ? undefined : r.from, to: r.to === id ? undefined : r.to }; paths.push(new FieldPath('recurring', r.id));
+        }
+        for (const g of Object.values(book!.goals)) if (g.account === id) { (main.goals ??= {})[g.id] = { ...g, account: undefined }; paths.push(new FieldPath('goals', g.id)); }
+        b.set(doc(db, 'households', hid!, 'book', 'main'), main, { mergeFields: paths });
+        b.commit().catch(fail);
       },
       put: (path, v) => {
         setDoc(doc(db, 'households', hid!, 'book', 'main'), nest(path, v === undefined ? deleteField() : v), { mergeFields: [new FieldPath(...path)] }).catch(fail);

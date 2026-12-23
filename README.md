@@ -1,6 +1,6 @@
 # GHAR KHATA
 
-A shared household account book for two people: bank accounts, credit cards, investments, loans, bills, salaries, targets and reports. Works on phone and computer, and offline.
+A shared household account book for two people: bank accounts, credit cards, investments, loans, bills, salaries, targets and reports. Works on phone and computer, and offline. Based on the `money_tracker` project.
 
 **Stack:** React, TypeScript and Vite, with Firebase Auth, Firestore and Hosting (free Spark plan).
 
@@ -8,13 +8,14 @@ A shared household account book for two people: bank accounts, credit cards, inv
 
 | Entry | Use it for | Counts as spending |
 |---|---|---|
-| SPENT | Purchases from a bank, cash or card | Yes, on the day of purchase |
-| RECEIVED | Salary, interest, refunds | No |
-| MOVED | Card bill payment, investing, cash withdrawal, sending money to each other | No |
+| OUTGOING | Purchases from a bank, cash or card | Yes, on the day of purchase |
+| INCOMING | Salary, interest, refunds | No |
+| TRANSFER | Card bill payment, investing, cash withdrawal, sending money to each other | No |
 | LOAN EMI | EMI from either person's account | Yes; only the principal reduces the loan |
 
 - A card purchase is spending when it is made. Paying the card bill only moves money, so nothing is counted twice.
-- Salary can count for the month before the one it arrives in.
+- Accounts start empty. Any account can be renamed, retyped or deleted; deleting one never changes another account's balance.
+- Dashboard: opening + incoming - outgoing = closing, for any period. Investments show the amount invested there, and market value as WORTH NOW.
 - Text is saved in capitals. Amounts are saved as whole paise.
 
 ## Commands

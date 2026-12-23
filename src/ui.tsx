@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Account, Book } from './lib/types';
 import { whoName } from './lib/store';
-import { inr, short, showMonth, addMonths, monShort } from './lib/format';
+import { inr, short, showMonth, addMonths, monShort, fyRange, monthRange, today, ymOf, type Range } from './lib/format';
 
 const PATHS: Record<string, string> = {
   home: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', list: 'M4 6h16M4 12h16M4 18h10', wallet: 'M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 7l12-4v4M16 13.5h2',
@@ -34,6 +34,12 @@ export const MonthNav = ({ ym, set }: { ym: string; set: (s: string) => void }) 
     <button className="iconbtn" aria-label="NEXT MONTH" onClick={() => set(addMonths(ym, 1))}><Icon n="right" /></button>
   </div>
 );
+export function RangePicker({ r, set }: { r: Range; set: (r: Range) => void }) {
+  const m = ymOf(today()), presets: [string, Range][] = [['THIS MONTH', monthRange(m)], ['LAST MONTH', monthRange(addMonths(m, -1))], ['THIS FY', fyRange()], ['LAST FY', fyRange(-1)]];
+  const move = (p: Partial<Range>) => { const n = { ...r, ...p }; if (!n.from || !n.to) return; set(n.from <= n.to ? n : p.from ? { from: n.from, to: n.from } : { from: n.to, to: n.to }); };
+  return <div className="range"><Field label="PERIOD FROM"><input type="date" value={r.from} onChange={e => move({ from: e.target.value })} /></Field><Field label="PERIOD TO"><input type="date" value={r.to} onChange={e => move({ to: e.target.value })} /></Field>
+    <div className="chips">{presets.map(([l, p]) => <button key={l} className="chip" aria-pressed={p.from === r.from && p.to === r.to} onClick={() => set(p)}>{l}</button>)}</div></div>;
+}
 export const Money = ({ p, sign, dec = true }: { p: number; sign?: boolean; dec?: boolean }) =>
   <span className={'num' + (sign && p > 0 ? ' in' : '')}>{sign && p > 0 ? '+' : ''}{inr(p, dec)}</span>;
 

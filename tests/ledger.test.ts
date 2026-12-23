@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { balance, cardState, duesFor, invested, monthSum, splitEmi, totals } from '../src/lib/ledger';
+import { balance, cardState, detach, duesFor, flow, invested, monthSum, splitEmi, totals } from '../src/lib/ledger';
 import { addMonths, clean, dayIn, inr, toPaise } from '../src/lib/format';
 import type { Account, Book, Txn } from '../src/lib/types';
 
@@ -7,7 +7,7 @@ const acc = (id: string, kind: Account['kind'], opening: number, x: Partial<Acco
   ({ id, name: id, kind, owner: 'p1', opening, openingDate: '2026-12-01', order: 0, ...x });
 let n = 0;
 const tx = (type: Txn['type'], date: string, amount: number, x: Partial<Txn> = {}): Txn =>
-  ({ id: 't' + n++, type, date, period: date.slice(0, 7), amount, who: 'p1', by: 'u', at: 0, ...x });
+  ({ id: 't' + n++, type, date, amount, who: 'p1', by: 'u', at: 0, ...x });
 
 const bank = acc('b', 'BANK', 100000), card = acc('c', 'CARD', -20000, { limit: 100000, stmtDay: 15, dueDay: 5 });
 const mf = acc('m', 'INVEST', 60000, { cost: 50000 }), loan = acc('l', 'LOAN', -1200000, { rate: 12 });
@@ -53,4 +53,22 @@ test('text and money input', () => {
   expect(toPaise('₹1,20,000.50')).toBe(12000050); expect(toPaise('120+45.5')).toBe(16550);
   expect(toPaise('abc')).toBeNull(); expect(toPaise('')).toBeNull(); expect(toPaise('0.29')).toBe(29);
   expect(inr(12000050)).toBe('₹1,20,000.50'); expect(inr(-500)).toBe('−₹5');
+});
+
+test('opening + incoming - outgoing = closing, for every kind of account', () => {
+  const t = [tx('INCOME', '2026-12-31', 7000, { to: 'b' }), tx('EXPENSE', '2027-01-03', 500, { from: 'b' }), tx('EXPENSE', '2027-01-04', 900, { from: 'c' }), tx('TRANSFER', '2027-01-05', 10000, { from: 'b', to: 'm' }), tx('ADJUST', '2027-01-06', 999, { to: 'm' }), tx('EXPENSE', '2027-02-01', 1, { from: 'b' })];
+  for (const a of [bank, card, mf, loan]) { const f = flow(a, t, '2027-01-01', '2027-01-31'); expect(f.opening + f.incoming - f.outgoing).toBe(f.closing); }
+  expect(flow(bank, t, '2027-01-01', '2027-01-31')).toEqual({ opening: 107000, incoming: 0, outgoing: 10500, closing: 96500 });
+  expect(flow(mf, t, '2027-01-01', '2027-01-31')).toEqual({ opening: 50000, incoming: 10000, outgoing: 0, closing: 60000 });
+});
+test('no start date counts every entry', () => expect(balance({ ...bank, openingDate: '' }, [tx('EXPENSE', '2020-01-01', 5000, { from: 'b' })])).toBe(95000));
+test('deleting an account never changes another balance', () => {
+  const t = [tx('EXPENSE', '2026-12-02', 100, { from: 'b' }), tx('TRANSFER', '2026-12-03', 700, { from: 'b', to: 'c' }), tx('TRANSFER', '2026-12-04', 300, { from: 'm', to: 'b' }), tx('EMI', '2026-12-05', 5000, { from: 'b', to: 'l', principal: 4000 }), tx('EXPENSE', '2026-12-06', 50, { from: 'c' })];
+  for (const id of ['b', 'c', 'm', 'l']) {
+    const { gone, changed } = detach(id, t, book), g = new Set(gone.map(x => x.id)), c = new Map(changed.map(x => [x.id, x]));
+    const after = t.filter(x => !g.has(x.id)).map(x => c.get(x.id) ?? x);
+    expect(after.some(x => x.from === id || x.to === id)).toBe(false);
+    for (const a of [bank, card, mf, loan]) if (a.id !== id) expect(balance(a, after)).toBe(balance(a, t));
+  }
+  expect(monthSum(t.map(x => detach('l', t, book).changed.find(y => y.id === x.id) ?? x), '2026-12', book).spent).toBe(5150);
 });

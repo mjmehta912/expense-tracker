@@ -1,5 +1,5 @@
 import type { Account, Book, Recurring, Txn } from './types';
-import { addMonths, dayIn, ymOf } from './format';
+import { addDays, addMonths, dayIn, ymOf } from './format';
 
 /** How one entry moves one account. */
 export function delta(t: Txn, acc: string): number {
@@ -17,11 +17,23 @@ export function balance(a: Account, txns: Txn[], upto = '9999-12-31'): number {
   return b;
 }
 
-/** Money put into an investment, less money taken out. */
+/** Money put into an investment, less money taken out. Value updates are not money put in. */
 export function invested(a: Account, txns: Txn[], upto = '9999-12-31'): number {
   let c = a.cost ?? a.opening;
-  for (const t of txns) if (t.type === 'TRANSFER' && t.date >= a.openingDate && t.date <= upto) c += delta(t, a.id);
+  for (const t of txns) if (t.type !== 'ADJUST' && t.date >= a.openingDate && t.date <= upto) c += delta(t, a.id);
   return c;
+}
+
+export interface Flow { opening: number; incoming: number; outgoing: number; closing: number }
+/** Opening and closing for a period. Investments show the amount invested, not market value. */
+export function flow(a: Account, txns: Txn[], from: string, to: string): Flow {
+  const inv = a.kind === 'INVEST', at = inv ? invested : balance;
+  const r = { opening: at(a, txns, addDays(from, -1)), incoming: 0, outgoing: 0, closing: at(a, txns, to) };
+  for (const t of txns) {
+    if (t.date < from || t.date > to || t.date < a.openingDate || (inv && t.type === 'ADJUST')) continue;
+    const d = delta(t, a.id); if (d > 0) r.incoming += d; else r.outgoing -= d;
+  }
+  return r;
 }
 
 export interface CardState { owed: number; billed: number; unbilled: number; stmt: string; due: string; left?: number }
@@ -47,12 +59,16 @@ export function splitEmi(owed: number, rate: number, emi: number) {
 
 export const isSpend = (t: Txn) => t.type === 'EXPENSE' || t.type === 'EMI';
 
+export const catKey = (t: Txn) => t.cat ?? (t.type === 'EMI' ? 'EMI' : '');
+export const catName = (b: Book, k: string) => b.categories[k]?.name ?? (k === 'EMI' ? 'LOAN EMI' : 'NO CATEGORY');
+export const between = (txns: Txn[], from: string, to: string) => txns.filter(t => t.date >= from && t.date <= to);
+
 export interface MonthSum { income: number; spent: number; invested: number }
-export function monthSum(txns: Txn[], ym: string, book: Book): MonthSum {
+export function monthSum(txns: Txn[], ym: string, book: Book): MonthSum { return sum(txns.filter(t => ymOf(t.date) === ym), book); }
+export function sum(txns: Txn[], book: Book): MonthSum {
   const r = { income: 0, spent: 0, invested: 0 };
   const inv = (id?: string) => !!id && book.accounts[id]?.kind === 'INVEST';
   for (const t of txns) {
-    if (t.period !== ym) continue;
     if (isSpend(t)) r.spent += t.amount;
     else if (t.type === 'INCOME') r.income += t.amount;
     else if (t.type === 'TRANSFER') r.invested += (inv(t.to) ? t.amount : 0) - (inv(t.from) ? t.amount : 0);
@@ -80,12 +96,29 @@ export function openDues(now: string, book: Book, txns: Txn[]): Due[] {
   return [-2, -1, 0, 1].flatMap(n => duesFor(addMonths(m, n), book, txns)).filter(d => !d.txn && !d.skipped);
 }
 
+/**
+ * Deleting an account removes its own entries. Entries that also touched another account are
+ * rewritten so that the other account's balance does not change.
+ */
+export function detach(id: string, txns: Txn[], book: Book, emiCat?: string): { gone: Txn[]; changed: Txn[] } {
+  const gone: Txn[] = [], changed: Txn[] = [], name = book.accounts[id]?.name ?? '';
+  for (const t of txns) {
+    if (t.from !== id && t.to !== id) continue;
+    const other = t.from === id ? t.to : t.from;
+    if (!other || other === id || !book.accounts[other]) { gone.push(t); continue; }
+    const base = { id: t.id, date: t.date, who: t.who, by: t.by, at: t.at, payee: t.payee };
+    if (t.type === 'EMI' && t.to === id) changed.push({ ...base, type: 'EXPENSE', amount: t.amount, from: other, cat: t.cat ?? emiCat, note: t.note, rec: t.rec, recMonth: t.recMonth });
+    else changed.push({ ...base, type: 'ADJUST', amount: delta(t, other), to: other, note: `${t.from === id ? 'FROM' : 'TO'} ${name} (DELETED)` });
+  }
+  return { gone, changed };
+}
+
 export function totals(book: Book, txns: Txn[], now: string) {
-  const r = { bank: 0, cards: 0, invest: 0, loans: 0, net: 0 };
+  const r = { bank: 0, cards: 0, invest: 0, put: 0, loans: 0, net: 0 };
   for (const a of Object.values(book.accounts)) {
     const b = balance(a, txns, now);
     if (a.kind === 'CARD') r.cards -= b; else if (a.kind === 'LOAN') r.loans -= b;
-    else if (a.kind === 'INVEST') r.invest += b; else r.bank += b;
+    else if (a.kind === 'INVEST') { r.invest += b; r.put += invested(a, txns, now); } else r.bank += b;
     r.net += b;
   }
   return r;

@@ -45,3 +45,8 @@ export const showDate = (d: string) => `${d.slice(8)} ${MON[+d.slice(5, 7) - 1]}
 export const dayMon = (d: string) => `${d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`;
 export const showMonth = (ym: string) => `${MON[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
 export const monShort = (ym: string) => MON[+ym.slice(5, 7) - 1];
+export const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+export interface Range { from: string; to: string }
+/** Financial year, April to March. */
+export const fyRange = (offset = 0): Range => { const t = today(), y = +t.slice(0, 4) - (+t.slice(5, 7) < 4 ? 1 : 0) + offset; return { from: `${y}-04-01`, to: `${y + 1}-03-31` }; };
+export const monthRange = (ym: string): Range => ({ from: `${ym}-01`, to: dayIn(ym, 0) });

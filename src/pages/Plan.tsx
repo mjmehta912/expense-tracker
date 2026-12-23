@@ -22,7 +22,7 @@ export function Monthly() {
 
 function BudgetForm({ id, onClose }: { id: string; onClose: () => void }) {
   const { book, txns, put, say } = useBook(); const [cat, setCat] = useState(id); const [v, setV] = useState(toInput(book.budgets[id])); const [err, setErr] = useState('');
-  const m = ymOf(today()), past = [1, 2, 3].map(n => txns.filter(t => t.period === addMonths(m, -n) && (cat === 'ALL' || t.cat === cat))).map(l => spendBy(l, () => 'x')[0]?.[1] ?? 0).filter(x => x > 0);
+  const m = ymOf(today()), past = [1, 2, 3].map(n => txns.filter(t => ymOf(t.date) === addMonths(m, -n) && (cat === 'ALL' || t.cat === cat))).map(l => spendBy(l, () => 'x')[0]?.[1] ?? 0).filter(x => x > 0);
   return <Modal title="MONTHLY SPENDING TARGET" onClose={onClose}><form className="form" onSubmit={e => { e.preventDefault(); const p = toPaise(v); if (!p || p <= 0) return setErr('ENTER AN AMOUNT MORE THAN ZERO.'); put(['budgets', cat], p); say('TARGET SAVED'); onClose(); }}>
     <Field label="FOR" wide><select required disabled={!!id} value={cat} onChange={e => setCat(e.target.value)}><option value="">CHOOSE</option><option value="ALL">ALL SPENDING</option>{Object.values(book.categories).filter(c => c.kind === 'EXPENSE' && !c.hidden).sort((a, b) => a.name.localeCompare(b.name)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
     <Field label="SPEND NO MORE THAN" wide hint={past.length ? `YOU USUALLY SPEND ABOUT ${inr(Math.round(past.reduce((a, b) => a + b) / past.length / 100) * 100)} A MONTH` : undefined}><input required inputMode="decimal" value={v} onChange={e => setV(e.target.value)} /></Field>
@@ -42,7 +42,7 @@ function GoalForm({ goal, onClose }: { goal?: Goal; onClose: () => void }) {
 
 export function Targets() {
   const { book, txns } = useBook(); const now = today(), [ym, setYm] = useState(ymOf(now)); const [bud, setBud] = useState<string | null>(null); const [goal, setGoal] = useState<{ goal?: Goal } | null>(null);
-  const by = new Map(spendBy(txns.filter(t => t.period === ym), t => t.cat)); const total = monthSum(txns, ym, book).spent;
+  const by = new Map(spendBy(txns.filter(t => ymOf(t.date) === ym), t => t.cat)); const total = monthSum(txns, ym, book).spent;
   const buds = Object.entries(book.budgets).map(([id, b]) => ({ id, b, name: id === 'ALL' ? 'ALL SPENDING' : book.categories[id]?.name ?? '?', v: id === 'ALL' ? total : by.get(id) ?? 0 })).sort((a, b) => (a.id === 'ALL' ? -1 : b.id === 'ALL' ? 1 : b.v / b.b - a.v / a.b));
   const goals = Object.values(book.goals);
   return <>

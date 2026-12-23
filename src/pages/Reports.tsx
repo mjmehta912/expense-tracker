@@ -4,30 +4,31 @@ import { auth } from '../lib/firebase';
 import { useNav } from '../App';
 import { useBook } from '../lib/store';
 import type { Category } from '../lib/types';
-import { addMonths, clean, inr, monShort, newId, today, ymOf } from '../lib/format';
-import { isSpend, monthSum, spendBy } from '../lib/ledger';
+import { addMonths, clean, inr, monShort, monthRange, newId, today, ymOf } from '../lib/format';
+import { catKey, catName, isSpend, monthSum, spendBy } from '../lib/ledger';
 import { Field, FlowChart, Icon, Modal, Money } from '../ui';
 import { csv, save, txnCsv } from './Entries';
 
 export function Reports() {
   const { book, txns } = useBook(); const { go } = useNav(); const now = ymOf(today());
   const fyOf = (m: string) => +m.slice(0, 4) - (+m.slice(5) < 4 ? 1 : 0); const [fy, setFy] = useState(fyOf(now));
-  const months = Array.from({ length: 12 }, (_, i) => addMonths(`${fy}-04`, i)), sums = months.map(m => monthSum(txns, m, book)), yr = txns.filter(t => t.period >= months[0] && t.period <= months[11]);
-  const name = (id: string) => book.categories[id]?.name ?? 'LOAN EMI';
-  const inc = new Map<string, number>(); for (const t of yr) if (t.type === 'INCOME') inc.set(t.cat ?? '', (inc.get(t.cat ?? '') ?? 0) + t.amount);
-  const cell = (cat: string, m: string, income: boolean) => yr.reduce((s, t) => s + (t.period === m && (t.cat ?? '') === cat && (income ? t.type === 'INCOME' : isSpend(t)) ? t.amount : 0), 0);
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(`${fy}-04`, i)), sums = months.map(m => monthSum(txns, m, book)), yr = txns.filter(t => ymOf(t.date) >= months[0] && ymOf(t.date) <= months[11]);
+  const name = (id: string) => catName(book, id);
+  const inc = new Map<string, number>(); for (const t of yr) if (t.type === 'INCOME') inc.set(catKey(t), (inc.get(catKey(t)) ?? 0) + t.amount);
+  const cell = (cat: string, m: string, income: boolean) => yr.reduce((s, t) => s + (ymOf(t.date) === m && catKey(t) === cat && (income ? t.type === 'INCOME' : isSpend(t)) ? t.amount : 0), 0);
+  const link = (m: string) => { const x = monthRange(m); return `entries?from=${x.from}&to=${x.to}`; };
   type R = { label: string; v: number[]; cls?: string; cat?: string };
   const rows: R[] = [
     ...[...inc.keys()].map(c => ({ label: name(c), v: months.map(m => cell(c, m, true)), cat: c })), { label: 'TOTAL IN', v: sums.map(s => s.income), cls: 'tot' },
-    ...spendBy(yr, t => t.cat).map(([c]) => ({ label: name(c), v: months.map(m => cell(c, m, false)), cat: c })), { label: 'TOTAL SPENT', v: sums.map(s => s.spent), cls: 'tot' },
+    ...spendBy(yr, catKey).map(([c]) => ({ label: name(c), v: months.map(m => cell(c, m, false)), cat: c })), { label: 'TOTAL SPENT', v: sums.map(s => s.spent), cls: 'tot' },
     { label: 'INVESTED', v: sums.map(s => s.invested) }, { label: 'LEFT OVER', v: sums.map(s => s.income - s.spent - s.invested), cls: 'tot' }];
   const add = (v: number[]) => v.reduce((a, b) => a + b, 0), I = add(sums.map(s => s.income)), S = add(sums.map(s => s.spent)), payees = spendBy(yr.filter(t => t.payee), t => t.payee).slice(0, 8), title = `APR ${fy} – MAR ${fy + 1}`;
   return <>
     <header className="page-head"><h1>REPORTS</h1><div className="monthnav"><button className="iconbtn" aria-label="PREVIOUS YEAR" onClick={() => setFy(fy - 1)}><Icon n="left" /></button><strong>{title}</strong><button className="iconbtn" aria-label="NEXT YEAR" onClick={() => setFy(fy + 1)}><Icon n="right" /></button></div></header>
     <div className="grid2"><section className="panel"><h2>YEAR SO FAR</h2><dl className="sum"><div><dt>MONEY IN</dt><dd><Money p={I} dec={false} /></dd></div><div><dt>SPENT</dt><dd><Money p={S} dec={false} /></dd></div><div className="last"><dt>SAVED OR INVESTED</dt><dd><Money p={I - S} dec={false} />{I > 0 && <small>{Math.round(((I - S) / I) * 100)}% OF MONEY IN</small>}</dd></div></dl></section>
-      <section className="panel"><h2>MONTH BY MONTH</h2><FlowChart data={months.map((ym, i) => ({ ym, ...sums[i] }))} onPick={m => go(`entries?m=${m}`)} /></section></div>
+      <section className="panel"><h2>MONTH BY MONTH</h2><FlowChart data={months.map((ym, i) => ({ ym, ...sums[i] }))} onPick={m => go(link(m))} /></section></div>
     <section className="panel"><div className="row"><h2>FULL YEAR</h2><button className="link" onClick={() => csv(`YEAR-${fy}-${fy + 1}.csv`, [['', ...months, 'TOTAL'], ...rows.map(r => [r.label, ...r.v.map(x => x / 100), add(r.v) / 100])])}>DOWNLOAD FOR EXCEL</button></div>
-      <div className="scroll" tabIndex={0}><table><thead><tr><th scope="col">CATEGORY</th>{months.map(m => <th scope="col" key={m}>{monShort(m)}</th>)}<th scope="col">TOTAL</th></tr></thead><tbody>{rows.map((r, i) => <tr key={i} className={r.cls}><th scope="row">{r.label}</th>{r.v.map((v, j) => <td key={j}>{v ? r.cat ? <button onClick={() => go(`entries?m=${months[j]}&cat=${r.cat}`)}>{inr(v, false)}</button> : inr(v, false) : '–'}</td>)}<td>{inr(add(r.v), false)}</td></tr>)}</tbody></table></div></section>
+      <div className="scroll" tabIndex={0}><table><thead><tr><th scope="col">CATEGORY</th>{months.map(m => <th scope="col" key={m}>{monShort(m)}</th>)}<th scope="col">TOTAL</th></tr></thead><tbody>{rows.map((r, i) => <tr key={i} className={r.cls}><th scope="row">{r.label}</th>{r.v.map((v, j) => <td key={j}>{v ? r.cat !== undefined ? <button onClick={() => go(`${link(months[j])}&cat=${r.cat || 'NONE'}`)}>{inr(v, false)}</button> : inr(v, false) : '–'}</td>)}<td>{inr(add(r.v), false)}</td></tr>)}</tbody></table></div></section>
     {payees.length > 0 && <section className="panel"><h2>MOST PAID TO</h2><ul className="split">{payees.map(([p, v]) => <li key={p}><span>{p}</span><Money p={v} dec={false} /></li>)}</ul></section>}
   </>;
 }

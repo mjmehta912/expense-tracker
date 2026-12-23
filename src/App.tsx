@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useStore } from './lib/store';
 import type { Txn } from './lib/types';
 import { Icon } from './ui';
-import { EntryForm, type Draft } from './forms';
+import { AccountForm, EntryForm, type Draft } from './forms';
 import { Welcome, StartBook } from './pages/Welcome';
 import { Home } from './pages/Home';
 import { Entries } from './pages/Entries';
@@ -14,7 +14,7 @@ interface Nav { go: (hash: string) => void; q: URLSearchParams; add: (d?: Draft)
 const NavCtx = createContext<Nav>(null!);
 export const useNav = () => useContext(NavCtx);
 
-const PAGES = [['home', 'HOME', Home, 'home'], ['entries', 'ENTRIES', Entries, 'list'], ['accounts', 'ACCOUNTS', Accounts, 'wallet'], ['monthly', 'BILLS & SALARY', Monthly, 'bill'], ['targets', 'TARGETS', Targets, 'target'], ['reports', 'REPORTS', Reports, 'chart'], ['settings', 'SETTINGS', Settings, 'gear']] as const;
+const PAGES = [['home', 'DASHBOARD', Home, 'home'], ['accounts', 'ACCOUNTS', Accounts, 'wallet'], ['entries', 'ENTRIES', Entries, 'list'], ['monthly', 'BILLS & SALARY', Monthly, 'bill'], ['targets', 'TARGETS', Targets, 'target'], ['reports', 'REPORTS', Reports, 'chart'], ['settings', 'SETTINGS', Settings, 'gear']] as const;
 
 export function App() {
   const s = useStore();
@@ -44,12 +44,12 @@ export function App() {
         </nav>
         <main><div className="more">{PAGES.slice(4).map(p => <a key={p[0]} className="btn small" href={'#' + p[0]} aria-current={p === page ? 'page' : undefined}>{p[1]}</a>)}</div><Page /></main>
         <nav className="tabs" aria-label="MAIN">
-          {link(PAGES[0])}{link(PAGES[1])}
+          {link(PAGES[0], 'HOME')}{link(PAGES[1])}
           <button className="fab" aria-label="NEW ENTRY" onClick={() => nav.add()}><Icon n="plus" /></button>
           {link(PAGES[2])}{link(PAGES[3], 'BILLS')}
         </nav>
       </div>
-      {form && <EntryForm {...form} onClose={() => setForm(null)} />}
+      {form && !form.old && !Object.keys(s.book!.accounts).length ? <AccountForm onClose={() => setForm(null)} /> : form && <EntryForm {...form} onClose={() => setForm(null)} />}
       {toast}
     </NavCtx.Provider>
   );
