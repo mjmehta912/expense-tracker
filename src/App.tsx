@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from './lib/store';
+import { refreshPrices } from './lib/nav';
 import type { Txn } from './lib/types';
 import { Icon } from './ui';
 import { AccountForm, EntryForm, type Draft } from './forms';
@@ -21,6 +22,13 @@ export function App() {
   const [hash, setHash] = useState(location.hash.slice(1) || 'home');
   const [form, setForm] = useState<{ draft: Draft; old?: Txn } | null>(null);
   useEffect(() => { const f = () => { setHash(location.hash.slice(1) || 'home'); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  // Fresh fund prices when the book opens, and when the app comes back to the front.
+  const store = useRef(s); store.current = s;
+  useEffect(() => {
+    if (!s.ready) return;
+    const f = () => { const { book, put } = store.current; if (book && navigator.onLine && !document.hidden) refreshPrices(book, put).catch(() => {}); };
+    f(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
+  }, [s.ready]);
   const nav = useMemo<Nav>(() => ({
     go: h => { location.hash = h; }, q: new URLSearchParams(hash.split('?')[1] ?? ''),
     add: (draft = {}) => setForm({ draft }), edit: t => setForm({ draft: t, old: t }),

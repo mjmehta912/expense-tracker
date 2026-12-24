@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
-import { balance, cardState, detach, duesFor, flow, invested, emisLeft, monthSum, owedFor, splitEmi, totals } from '../src/lib/ledger';
+import { balance, cardState, detach, duesFor, flow, invested, emisLeft, fundState, monthSum, owedFor, splitEmi, totals } from '../src/lib/ledger';
 import { addMonths, clean, dayIn, inr, toPaise } from '../src/lib/format';
+import { readNav } from '../src/lib/nav';
 import type { Account, Book, Txn } from '../src/lib/types';
 
 const acc = (id: string, kind: Account['kind'], opening: number, x: Partial<Account> = {}): Account =>
@@ -95,4 +96,36 @@ test('the last EMI is a rupee smaller when the amount owed says so', () => {
 test('quarterly salary comes up every third month, across the year end', () => {
   const b: Book = { ...book, recurring: { q: { id: 'q', name: 'Q', type: 'INCOME', amount: 1, day: 10, start: '2026-10', every: 3, to: 'b', who: 'p1' } } };
   expect(['2026-07', '2026-10', '2026-11', '2026-12', '2027-01', '2027-04', '2027-05'].filter(m => duesFor(m, b, []).length)).toEqual(['2026-10', '2027-01', '2027-04']);
+});
+
+const F = (id: string, units: number, cost: number, nav: number) => ({ id, code: 1, name: id, units, cost, px: { nav, date: '2026-12-22' } });
+const listed = acc('m', 'INVEST', 60000, { cost: 50000, openingDate: '', fundsAt: 100, funds: { f: F('f', 100, 900000, 96.2368), g: F('g', 10.5, 10000, 20) } });
+const lot = (fund: string, units: number) => ({ lot: { acc: 'm', fund, units } });
+test('a fund list replaces the typed total, and older entries are not counted again', () => {
+  const t = [tx('TRANSFER', '2026-12-01', 5000, { from: 'b', to: 'm', at: 50 }), tx('ADJUST', '2026-12-02', 777, { to: 'm', at: 60 })];
+  expect(balance(listed, t)).toBe(962368 + 21000); expect(invested(listed, t)).toBe(910000);
+  expect(balance({ ...listed, funds: {} }, t)).toBe(65777);
+});
+test('a SIP adds units to its fund; without a fund it still counts as money', () => {
+  const t = [tx('TRANSFER', '2026-12-10', 100000, { from: 'b', to: 'm', at: 200, ...lot('f', 10.391) }), tx('TRANSFER', '2026-12-11', 3000, { from: 'b', to: 'm', at: 201 }), tx('TRANSFER', '2026-12-12', 9000, { from: 'b', to: 'm', at: 202, ...lot('NONE', 0) })];
+  const s = fundState(listed, t);
+  expect([s.rows[0].units, s.rows[0].cost, s.loose, s.put]).toEqual([110.391, 1000000, 3000, 1013000]);
+  expect(s.value).toBe(Math.round(110.391 * 9623.68) + 21000 + 3000);
+  const sold = fundState(listed, [...t, tx('TRANSFER', '2026-12-13', 50000, { from: 'm', to: 'b', at: 203, ...lot('f', 5) })]);
+  expect([sold.rows[0].units, sold.rows[0].cost]).toEqual([105.391, 950000]);
+  // Moving to another listed account: its lot belongs to the other side, so here it is money that left.
+  expect(fundState(listed, [tx('TRANSFER', '2026-12-13', 500, { from: 'm', to: 'z', at: 203, lot: { acc: 'z', fund: 'f', units: 1 } })]).loose).toBe(-500);
+});
+test('opening + incoming - outgoing = closing with a fund list too', () => {
+  const t = [tx('TRANSFER', '2026-11-05', 4000, { from: 'b', to: 'm', at: 50 }), tx('TRANSFER', '2026-12-10', 100000, { from: 'b', to: 'm', at: 200, ...lot('f', 10) }), tx('TRANSFER', '2027-01-03', 700, { from: 'm', to: 'b', at: 201, ...lot('g', 1) }), tx('ADJUST', '2026-12-15', 50, { to: 'm', at: 202, ...lot('f', 1) })];
+  for (const [a, b] of [['2026-11-01', '2026-11-30'], ['2026-12-01', '2026-12-31'], ['2027-01-01', '2027-01-31']]) { const f = flow(listed, t, a, b); expect(f.opening + f.incoming - f.outgoing).toBe(f.closing); }
+  const s = fundState(listed, t); expect(s.put).toBe(s.rows.reduce((x, r) => x + r.cost, s.loose)); expect(flow(listed, t, '2027-01-01', '2027-01-31').closing).toBe(s.put);
+});
+test('deleting the bank account keeps the units its SIP bought', () => {
+  const t = [tx('TRANSFER', '2026-12-10', 100000, { from: 'b', to: 'm', at: 200, ...lot('f', 10) })], b = { ...book, accounts: { ...book.accounts, m: listed } };
+  const after = detach('b', t, b).changed; expect(balance(listed, after)).toBe(balance(listed, t)); expect(invested(listed, after)).toBe(invested(listed, t));
+});
+test('a price reply is checked before it is used', () => {
+  expect(readNav({ date: '22-12-2026', nav: '96.23680' })).toEqual({ nav: 96.2368, date: '2026-12-22' });
+  for (const x of [undefined, {}, { date: '22-12-2026', nav: 'N.A.' }, { date: '22-12-2026', nav: '0' }, { date: '2026-12-22', nav: '5' }]) expect(readNav(x)).toBeNull();
 });

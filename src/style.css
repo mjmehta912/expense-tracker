@@ -89,3 +89,5 @@ dialog{width:100vw;max-width:none;margin:auto 0 0;border-radius:14px 14px 0 0;ma
 .stack th a{color:inherit;font-weight:600;text-underline-offset:3px}.stack th small{font-weight:450}
 @media(max-width:900px){.range .field{width:auto;flex:1 1 140px}.range input:not([type=checkbox]){font-size:15px;padding:0 8px}.filters{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.stack,.stack tbody,.stack tr,.stack th,.stack td{display:block}.stack thead{display:none}.stack tr{padding:12px 0;border-bottom:1px solid var(--line)}.stack th,.stack td{border:0;padding:3px 0}.stack .tot td,.stack .tot th{border:0}.stack td{display:flex;justify-content:space-between}.stack td::before{content:attr(data-l);color:var(--soft);font-weight:450}}
+
+.funds-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}.funds th:first-child{white-space:normal;min-width:200px}.funds th button{border:0;background:none;padding:0;text-align:left;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.results{max-height:46dvh;overflow-y:auto}.picker{align-self:flex-start}

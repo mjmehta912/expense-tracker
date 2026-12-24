@@ -16,6 +16,7 @@ A shared household account book for two people: bank accounts, credit cards, inv
 - A card purchase is spending when it is made. Paying the card bill only moves money, so nothing is counted twice.
 - Accounts start empty. Any account can be renamed, retyped or deleted; deleting one never changes another account's balance.
 - Dashboard: opening + incoming - outgoing = closing, for any period. Investments show the amount invested there, and market value as WORTH NOW.
+- A MUTUAL FUND account can list its funds. Its value is then units x NAV, and a transfer into it can say which fund it bought and how many units. NAV comes from mfapi.in (AMFI data); only fund codes are sent.
 - Text is saved in capitals. Amounts are saved as whole paise.
 
 ## Commands
@@ -28,7 +29,7 @@ npm run test:rules   # security rules (needs Java 21+)
 npm run deploy       # test, build, publish site and rules
 ```
 
-Full browser test: start `firebase emulators:start --project demo-book --only auth,firestore` and `npm run dev:emu`, then run `node tests/e2e.mjs <screenshot-folder>`.
+Full browser test: start `firebase emulators:start --project demo-book --only auth,firestore` and `npm run dev:emu`, then run `node tests/e2e.mjs <screenshot-folder>` and `node tests/funds.mjs <screenshot-folder>`. They can run at the same time.
 
 ## Data and access
 

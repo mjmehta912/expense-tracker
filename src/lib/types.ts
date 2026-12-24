@@ -9,15 +9,21 @@ export interface Account {
   openingDate: string;                 // '' = every entry counts
   sub?: string;                        // INVEST: STOCKS, MUTUAL FUND, OTHER INVESTMENT
   cost?: number;                       // INVEST: amount put in up to the opening date
+  funds?: Record<string, Fund>; fundsAt?: number;     // INVEST: when any fund is listed, the list is the value
   limit?: number; stmtDay?: number; dueDay?: number;   // CARD
   rate?: number;                       // LOAN: yearly interest %
   closed?: boolean; order: number;
 }
+/** Units and cost already held when listed. Later buying and selling comes from entries that carry a lot. */
+export interface Fund { id: string; code: number; name: string; units: number; cost: number; px: { nav: number; date: string } }
+/** Which fund an entry bought or sold. A fund that no longer exists means it is already in the listed units. */
+export interface Lot { acc: string; fund: string; units: number }
 export interface Category { id: string; name: string; kind: 'EXPENSE' | 'INCOME'; hidden?: boolean }
 export interface Txn {
   id: string; type: TxnType; date: string; amount: number;
   from?: string; to?: string; cat?: string; payee?: string; note?: string; who: Who;
   principal?: number;                  // EMI: part that reduces the loan
+  lot?: Lot;
   rec?: string; recMonth?: string;     // which bill, and which month of it, this settles
   by: string; at: number;
 }
@@ -27,6 +33,7 @@ export interface Recurring {
   start: string; end?: string;
   every?: number;                      // months between repeats, counted from start; 1 if missing
   from?: string; to?: string; cat?: string; who: Who;
+  fund?: string;                       // SIP: the fund it buys
   skips?: Record<string, boolean>;
 }
 export interface Goal { id: string; name: string; target: number; by?: string; account?: string; saved?: number }

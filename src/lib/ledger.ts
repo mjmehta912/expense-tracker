@@ -1,4 +1,4 @@
-import type { Account, Book, Recurring, Txn } from './types';
+import type { Account, Book, Fund, Recurring, Txn } from './types';
 import { addDays, addMonths, dayIn, monthsBetween, ymOf } from './format';
 
 /** How one entry moves one account. */
@@ -12,6 +12,7 @@ export function delta(t: Txn, acc: string): number {
 
 /** Balance at the end of a day. Entries before the opening date are already inside the opening balance. */
 export function balance(a: Account, txns: Txn[], upto = '9999-12-31'): number {
+  if (fundsOf(a).length) return fundState(a, txns, upto).value;
   let b = a.opening;
   for (const t of txns) if (t.date >= a.openingDate && t.date <= upto) b += delta(t, a.id);
   return b;
@@ -19,9 +20,35 @@ export function balance(a: Account, txns: Txn[], upto = '9999-12-31'): number {
 
 /** Money put into an investment, less money taken out. Value updates are not money put in. */
 export function invested(a: Account, txns: Txn[], upto = '9999-12-31'): number {
+  if (fundsOf(a).length) return fundState(a, txns, upto).put;
   let c = a.cost ?? a.opening;
   for (const t of txns) if (t.type !== 'ADJUST' && t.date >= a.openingDate && t.date <= upto) c += delta(t, a.id);
   return c;
+}
+
+export const fundsOf = (a: Account): Fund[] => (a.kind === 'INVEST' ? Object.values(a.funds ?? {}).filter(f => f.code && f.px?.nav > 0) : []).sort((x, y) => x.name.localeCompare(y.name));
+/** "1,152.347" -> units. Null when it is not a number. */
+export const toUnits = (s: string) => { const v = s.replace(/[,\s]/g, ''); return /^(\d+(\.\d{0,4})?|\.\d{1,4})$/.test(v) ? parseFloat(v) : null; };
+const u4 = (n: number) => Math.round(n * 1e4) / 1e4;
+/**
+ * An account that lists its funds. Money moved in before the list was made is already inside the units typed;
+ * later money counts through its lot, or as loose money until a fund is chosen. Prices are always the latest.
+ */
+export function fundState(a: Account, txns: Txn[], upto = '9999-12-31') {
+  const rows = fundsOf(a).map(f => ({ f, units: f.units, cost: f.cost, value: 0 })), by = new Map(rows.map(r => [r.f.id, r]));
+  let loose = 0, put = rows.reduce((s, r) => s + r.cost, 0);
+  for (const t of txns) {
+    const d = delta(t, a.id); if (!d || t.date < a.openingDate) continue;
+    const lot = t.lot?.acc === a.id ? t.lot : undefined, row = lot && by.get(lot.fund), counted = lot ? !!row : t.at > (a.fundsAt ?? 0), on = t.date <= upto, adj = t.type === 'ADJUST';
+    // Works back to the money put in before all entries, so past periods still add up.
+    if (!counted && !adj) put -= d;
+    if (counted && adj) put += d;
+    if (on && !adj) put += d;
+    if (!counted || !on) continue;
+    if (row) { row.cost += d; row.units += Math.sign(d) * lot!.units; } else loose += d;
+  }
+  for (const r of rows) { r.units = u4(r.units); r.value = Math.round(r.units * r.f.px.nav * 100); }
+  return { rows, loose, put, value: rows.reduce((s, r) => s + r.value, loose) };
 }
 
 export interface Flow { opening: number; incoming: number; outgoing: number; closing: number }
@@ -133,7 +160,7 @@ export function detach(id: string, txns: Txn[], book: Book, emiCat?: string): { 
     if (!other || other === id || !book.accounts[other]) { gone.push(t); continue; }
     const base = { id: t.id, date: t.date, who: t.who, by: t.by, at: t.at, payee: t.payee };
     if (t.type === 'EMI' && t.to === id) changed.push({ ...base, type: 'EXPENSE', amount: t.amount, from: other, cat: t.cat ?? emiCat, note: t.note, rec: t.rec, recMonth: t.recMonth });
-    else changed.push({ ...base, type: 'ADJUST', amount: delta(t, other), to: other, note: `${t.from === id ? 'FROM' : 'TO'} ${name} (DELETED)` });
+    else changed.push({ ...base, type: 'ADJUST', amount: delta(t, other), to: other, lot: t.lot?.acc === other ? t.lot : undefined, note: `${t.from === id ? 'FROM' : 'TO'} ${name} (DELETED)` });
   }
   return { gone, changed };
 }

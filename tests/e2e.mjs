@@ -1,22 +1,5 @@
 // Runs against `npm run dev:emu` and the emulators. Pass a folder for screenshots.
-import puppeteer from 'puppeteer-core';
-const out = process.argv[2], URL0 = 'http://localhost:5199/';
-const br = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--lang=en-IN'] });
-const errors = []; let fails = 0;
-const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
-const person = async (w, h) => { const c = await br.createBrowserContext(); const p = await c.newPage(); await p.setViewport({ width: w, height: h, deviceScaleFactor: 1 }); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text())); p.setDefaultTimeout(8000); return p; };
-const click = async (p, t, root = '') => { const h = await p.waitForSelector(`${root} ::-p-xpath(.//*[self::button or self::a][normalize-space(.)="${t}"])`.trim()); await h.evaluate(e => e.click()); };
-const fill = async (p, label, v, n = 0) => { await p.waitForFunction((l, n) => [...(document.querySelector('dialog') ?? document).querySelectorAll('.field')].filter(x => x.querySelector('span')?.textContent.trim().startsWith(l)).length > n, {}, label, n); return p.evaluate((label, v, n) => {
-  const root = document.querySelector('dialog') ?? document; const f = [...root.querySelectorAll('.field')].filter(x => x.querySelector('span')?.textContent.trim().startsWith(label))[n];
-  const el = f.querySelector('input,select'); let val = v;
-  if (el.tagName === 'SELECT') { const o = [...el.options].find(o => o.text.startsWith(v)); if (!o) throw Error('no option ' + v); val = o.value; }
-  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, val); el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-}, label, v, n); };
-const has = async (p, t) => { try { await p.waitForFunction(t => document.body.innerText.includes(t), { timeout: 5000 }, t); return true; } catch { return false; } };
-const go = async (p, h) => { await p.evaluate(h => { location.hash = h; }, h); await new Promise(r => setTimeout(r, 200)); };
-const shot = (p, n) => out && p.screenshot({ path: `${out}/${n}.png`, fullPage: true });
-const wide = async (p, n) => ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll: ${n}`);
-const save = async (p, b = 'SAVE ENTRY') => { await click(p, b, 'dialog'); await p.waitForFunction(() => !document.querySelector('dialog')); };
+import { click, fill, finish, go, has, ok, out, person, save, shot, URL0, wide } from './browser.mjs';
 try {
   const a = await person(1360, 900); await a.goto(URL0); await a.waitForSelector('form');
   await click(a, 'CREATE A LOGIN'); await fill(a, 'EMAIL', `a${Date.now()}@example.com`); await fill(a, 'PASSWORD', 'test-pass-1'); await click(a, 'CREATE LOGIN');
@@ -53,6 +36,5 @@ try {
   await go(b, 'accounts'); ok(await b.evaluate(() => !document.querySelector('main').innerText.includes('ZERODHA')), 'account with entries can be deleted, on both screens'); ok(await has(b, '₹2,02,000'), 'and the bank balance stays the same');
   for (const h of ['home', 'entries', 'accounts', 'monthly', 'targets', 'reports', 'settings']) { await go(b, h); await wide(b, 'phone ' + h); if (['home', 'accounts'].includes(h)) await shot(b, '09-phone-' + h); }
   await a.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]); await go(a, 'home'); await wide(a, 'desktop'); await shot(a, '10-home'); await a.reload(); ok(await has(a, 'TOTAL NET WORTH'), 'stays signed in after reload');
-} catch (e) { fails++; console.log('FAIL stopped:', e.message.slice(0, 300)); for (const c of br.browserContexts()) for (const p of await c.pages()) if (p.url().includes('5199')) { console.log((await p.evaluate(() => document.body.innerText)).slice(0, 500)); } }
-if (errors.length) { fails++; console.log('PAGE ERRORS', [...new Set(errors)].slice(0, 6)); }
-await br.close(); process.exit(fails ? 1 : 0);
+  await finish();
+} catch (e) { await finish(e); }
