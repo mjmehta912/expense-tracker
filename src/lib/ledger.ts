@@ -98,12 +98,21 @@ export function spendBy(txns: Txn[], key: (t: Txn) => string | undefined): [stri
   return [...m].sort((a, b) => b[1] - a[1]);
 }
 
-export interface Due { r: Recurring; ym: string; date: string; txn?: Txn; skipped: boolean }
+export interface Due { r: Recurring; ym: string; date: string; amount: number; txn?: Txn; skipped: boolean }
+/** The last EMI asks only for what clears the loan, as banks often make it a rupee or two smaller. */
+function dueAmount(r: Recurring, ym: string, book: Book, txns: Txn[], done: Map<string, Txn>) {
+  const l = r.type === 'EMI' && r.to ? book.accounts[r.to] : undefined, step = r.every ?? 1;
+  if (!l || !r.end || addMonths(ym, step) <= r.end) return r.amount;
+  let owed = -balance(l, txns);
+  for (let m = r.start; m < ym; m = addMonths(m, step)) if (!done.has(`${r.id}|${m}`) && !r.skips?.[m]) owed -= splitEmi(owed, l.rate ?? 0, r.amount).principal;
+  const clear = owed + splitEmi(owed, l.rate ?? 0, r.amount).interest;
+  return owed > 0 && r.amount - clear >= 100 ? clear : r.amount;
+}
 export function duesFor(ym: string, book: Book, txns: Txn[]): Due[] {
   const done = new Map(txns.filter(t => t.rec).map(t => [`${t.rec}|${t.recMonth}`, t]));
   return Object.values(book.recurring)
     .filter(r => ym >= r.start && (!r.end || ym <= r.end) && monthsBetween(r.start, ym) % (r.every ?? 1) === 0)
-    .map(r => ({ r, ym, date: dayIn(ym, r.day), txn: done.get(`${r.id}|${ym}`), skipped: !!r.skips?.[ym] }))
+    .map(r => { const txn = done.get(`${r.id}|${ym}`); return { r, ym, date: dayIn(ym, r.day), amount: txn?.amount ?? dueAmount(r, ym, book, txns, done), txn, skipped: !!r.skips?.[ym] }; })
     .sort((a, b) => a.date.localeCompare(b.date) || a.r.name.localeCompare(b.r.name));
 }
 /** Everything unpaid from the last two months through the next month. */
@@ -130,12 +139,13 @@ export function detach(id: string, txns: Txn[], book: Book, emiCat?: string): { 
 }
 
 export function totals(book: Book, txns: Txn[], now: string) {
-  const r = { bank: 0, cards: 0, invest: 0, put: 0, loans: 0, net: 0 };
+  const r = { bank: 0, cards: 0, invest: 0, put: 0, loans: 0, assets: 0, debts: 0, net: 0 };
   for (const a of Object.values(book.accounts)) {
     const b = balance(a, txns, now);
     if (a.kind === 'CARD') r.cards -= b; else if (a.kind === 'LOAN') r.loans -= b;
     else if (a.kind === 'INVEST') { r.invest += b; r.put += invested(a, txns, now); } else r.bank += b;
     r.net += b;
   }
+  r.assets = r.bank + r.invest; r.debts = r.cards + r.loans;
   return r;
 }

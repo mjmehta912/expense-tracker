@@ -34,7 +34,8 @@ test('investing moves money, a new value changes gain only', () => {
   const t = [tx('TRANSFER', '2026-12-05', 10000, { from: 'b', to: 'm' }), tx('ADJUST', '2026-12-06', 2500, { to: 'm' })];
   expect(monthSum(t, '2026-12', book)).toEqual({ income: 0, spent: 0, invested: 10000 });
   expect([balance(mf, t), invested(mf, t)]).toEqual([72500, 60000]);
-  expect(totals(book, t, '2026-12-31').net).toBe(100000 - 20000 + 60000 - 1200000 + 2500);
+  const w = totals(book, t, '2026-12-31'); expect(w.assets - w.debts).toBe(w.net); expect(w.assets).toBe(w.bank + w.invest);
+  expect(w.net).toBe(100000 - 20000 + 60000 - 1200000 + 2500);
 });
 test('entries before the opening date do not move the balance', () =>
   expect(balance(bank, [tx('EXPENSE', '2026-11-30', 5000, { from: 'b' })])).toBe(100000));
@@ -82,6 +83,14 @@ test('a loan joined midway: 5 EMIs left are worked out and end at exactly zero',
     for (let i = 1; i <= 5; i++) { expect(emisLeft('l', b, t)!.left).toBe(6 - i); t.push(tx('EMI', `2027-0${i}-05`, 1000000, { to: 'l', principal: splitEmi(-balance(l, t), rate, 1000000).principal, rec: 'r', recMonth: `2027-0${i}` })); }
     expect(balance(l, t)).toBe(0); expect(emisLeft('l', b, t)!.left).toBe(0); expect(duesFor('2027-06', b, t)).toEqual([]);
   }
+});
+test('the last EMI is a rupee smaller when the amount owed says so', () => {
+  const l = acc('l', 'LOAN', -3805900, { rate: 0 });
+  const b: Book = { ...book, accounts: { l }, recurring: { r: { id: 'r', name: 'R', type: 'EMI', amount: 761200, day: 5, start: '2027-01', end: '2027-05', to: 'l', who: 'p1' } } };
+  const t: Txn[] = [], months = [1, 2, 3, 4, 5].map(i => `2027-0${i}`), want = [761200, 761200, 761200, 761200, 761100];
+  expect(months.map(m => duesFor(m, b, t)[0].amount)).toEqual(want);
+  for (const m of months) { const a = duesFor(m, b, t)[0].amount; t.push(tx('EMI', `${m}-05`, a, { to: 'l', principal: splitEmi(-balance(l, t), 0, a).principal, rec: 'r', recMonth: m })); }
+  expect(t.map(x => x.amount)).toEqual(want); expect(balance(l, t)).toBe(0);
 });
 test('quarterly salary comes up every third month, across the year end', () => {
   const b: Book = { ...book, recurring: { q: { id: 'q', name: 'Q', type: 'INCOME', amount: 1, day: 10, start: '2026-10', every: 3, to: 'b', who: 'p1' } } };

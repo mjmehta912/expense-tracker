@@ -10,7 +10,7 @@ import { DueRow } from './Home';
 export function Monthly() {
   const { book, txns } = useBook(); const [ym, setYm] = useState(ymOf(today())); const [form, setForm] = useState<{ rec?: Recurring } | null>(null);
   const dues = duesFor(ym, book, txns), all = Object.values(book.recurring).sort((a, b) => a.name.localeCompare(b.name));
-  const sum = (inc: boolean) => dues.filter(d => (d.r.type === 'INCOME') === inc && !d.skipped).reduce((s, d) => s + (d.txn?.amount ?? d.r.amount), 0);
+  const sum = (inc: boolean) => dues.filter(d => (d.r.type === 'INCOME') === inc && !d.skipped).reduce((s, d) => s + d.amount, 0);
   return <>
     <header className="page-head"><h1>BILLS & SALARY</h1><div className="row"><MonthNav ym={ym} set={setYm} /><button className="btn" onClick={() => setForm({})}><Icon n="plus" />ADD</button></div></header>
     <section className="panel"><h2>{showMonth(ym)}</h2>

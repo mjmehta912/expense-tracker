@@ -16,7 +16,7 @@ export function DueRow({ d }: { d: Due }) {
     <li className="line">
       <time>{dayMon(d.date)}</time>
       <div className="grow"><b>{r.name}</b><small className={late ? 'late' : ''}>{d.txn ? `DONE ${dayMon(d.txn.date)} · ${book.accounts[(d.txn.from ?? d.txn.to)!]?.name ?? ''}` : d.skipped ? 'SKIPPED' : late ? `${-n} DAY${n === -1 ? '' : 'S'} LATE` : n === 0 ? 'TODAY' : `IN ${n} DAY${n === 1 ? '' : 'S'}`}</small></div>
-      <Money p={r.type === 'INCOME' ? (d.txn?.amount ?? r.amount) : -(d.txn?.amount ?? r.amount)} sign />
+      <Money p={r.type === 'INCOME' ? d.amount : -d.amount} sign />
       {!d.txn && !d.skipped && <span className="pair"><button className="btn small" onClick={() => add(fromDue(d))}>{r.type === 'INCOME' ? 'RECEIVED' : 'PAID'}</button><button className="link" onClick={() => { skip(true); say('SKIPPED FOR THIS MONTH', () => skip()); }}>SKIP</button></span>}
       {d.skipped && <button className="link" onClick={() => skip()}>UNDO SKIP</button>}
       {d.txn && <span className="done"><Icon n="check" /></span>}
@@ -51,9 +51,13 @@ export function Home() {
       <header className="page-head"><h1>DASHBOARD</h1><button className="btn small" onClick={() => setForm(true)}><Icon n="plus" />ADD ACCOUNT</button></header>
       <section className="worth">
         <div className="lead"><span>TOTAL NET WORTH TODAY</span><strong className="num">{inr(tot.net, false)}</strong></div>
+        <a className="big" href="#accounts"><span>TOTAL ASSETS</span><b className="num">{inr(tot.assets, false)}</b></a>
+        <a className="big" href="#accounts"><span>TOTAL LIABILITIES</span><b className="num">{inr(tot.debts, false)}</b></a>
+      </section>
+      <section className="worth">
         <a href="#accounts"><span>BANK + CASH</span><b className="num">{inr(tot.bank, false)}</b></a>
         {(tot.put !== 0 || tot.invest !== 0) && <><a href="#accounts"><span>INVESTED</span><b className="num">{inr(tot.put, false)}</b></a>
-          <a href="#accounts"><span>WORTH NOW</span><b className="num">{inr(tot.invest, false)}</b></a>
+          <a href="#accounts"><span>INVESTMENTS NOW</span><b className="num">{inr(tot.invest, false)}</b></a>
           <a href="#accounts"><span>{gain < 0 ? 'LOSS' : 'GAIN'}</span><b className={'num' + (gain > 0 ? ' in' : gain < 0 ? ' late' : '')}>{inr(Math.abs(gain), false)}{tot.put > 0 && ` (${pct(gain / tot.put)})`}</b></a></>}
         {tot.cards !== 0 && <a href="#accounts"><span>CARDS OWED</span><b className="num">{inr(tot.cards, false)}</b></a>}
         {tot.loans !== 0 && <a href="#accounts"><span>LOANS OWED</span><b className="num">{inr(tot.loans, false)}</b></a>}

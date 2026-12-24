@@ -10,7 +10,7 @@ export type Draft = Partial<Txn>;
 
 export function fromDue(d: Due): Draft {
   const { r } = d;
-  return { type: r.type, date: d.date > today() ? today() : d.date, amount: r.amount, from: r.from, to: r.to, cat: r.cat, who: r.who, payee: r.name, rec: r.id, recMonth: d.ym };
+  return { type: r.type, date: d.date > today() ? today() : d.date, amount: d.amount, from: r.from, to: r.to, cat: r.cat, who: r.who, payee: r.name, rec: r.id, recMonth: d.ym };
 }
 const WhoSeg = ({ value, set }: { value: Who; set: (w: Who) => void }) => {
   const { book } = useBook();
