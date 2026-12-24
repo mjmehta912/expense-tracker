@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useNav } from '../App';
-import { useBook, whoName } from '../lib/store';
+import { accWho, useBook } from '../lib/store';
 import type { Account } from '../lib/types';
 import { dayMon, inr, showMonth, today } from '../lib/format';
-import { balance, cardState, delta, emisLeft, fundsOf, invested } from '../lib/ledger';
+import { balance, cardState, delta, emisLeft, fundsOf, held } from '../lib/ledger';
 import { AccountForm, ActualForm, typeLabel } from '../forms';
 import { Icon, KIND_NAME, Meter, Money, sortAcc } from '../ui';
 import { FundPanel } from '../funds';
@@ -18,7 +18,7 @@ export function Accounts() {
     const b = balance(a, txns, now);
     if (a.kind === 'CARD') { const s = cardState(a, txns, now); return { b: s.owed, tag: 'OWED', note: s.billed > 0 ? `BILL ${inr(s.billed)} DUE ${dayMon(s.due)}` : 'NO BILL DUE', late: s.billed > 0 && s.due < now, more: `NEW SPENDS ${inr(s.unbilled)}${s.left !== undefined ? ` · ${inr(s.left, false)} LIMIT LEFT` : ''}`, s }; }
     if (a.kind === 'LOAN') { const e = emisLeft(a.id, book, txns); return { b: -b, tag: 'OWED', note: [e && (e.left ? `${e.left} ${e.left === 1 ? 'EMI' : 'EMIS'} LEFT, LAST IN ${showMonth(e.end)}` : 'ALL EMIS PAID'), `${a.rate ?? 0}% INTEREST`].filter(Boolean).join(' · '), more: a.opening < 0 ? `${Math.max(0, Math.round((1 - b / a.opening) * 100))}% REPAID` : '' }; }
-    if (a.kind === 'INVEST') { const c = invested(a, txns, now), g = b - c, fs = fundsOf(a); return { b, tag: 'VALUE', note: `INVESTED ${inr(c, false)}${fs.length ? ` · ${fs.length} ${a.sub === 'STOCKS' ? 'SHARE' : 'FUND'}${fs.length === 1 ? '' : 'S'}` : ''}`, more: `${g < 0 ? 'LOSS' : 'GAIN'} ${inr(Math.abs(g), false)}${c > 0 ? ` (${((g / c) * 100).toFixed(1)}%)` : ''}` }; }
+    if (a.kind === 'INVEST') { const { cost: c, booked } = held(a, txns, now), g = b - c, fs = fundsOf(a); return { b, tag: 'VALUE', note: `INVESTED ${inr(c, false)}${fs.length ? ` · ${fs.length} ${a.sub === 'STOCKS' ? 'SHARE' : 'FUND'}${fs.length === 1 ? '' : 'S'}` : ''}`, more: `${g < 0 ? 'LOSS' : 'GAIN'} ${inr(Math.abs(g), false)}${c > 0 ? ` (${((g / c) * 100).toFixed(1)}%)` : ''}${booked ? ` · ${booked < 0 ? 'LOSS' : 'PROFIT'} BOOKED ${inr(Math.abs(booked), false)}` : ''}` }; }
     return { b, tag: 'BALANCE', note: b < 0 ? 'BELOW ZERO: CHECK FOR A MISSING ENTRY' : '', late: b < 0, more: '' };
   };
   if (sel) {
@@ -26,11 +26,11 @@ export function Accounts() {
     const rows = txns.filter(t => t.from === sel.id || t.to === sel.id).map(t => { const bal = t.date >= sel.openingDate && !listed ? run : undefined; if (bal !== undefined) run -= delta(t, sel.id); return { t, bal }; });
     return (
       <>
-        <header className="page-head"><h1><button className="iconbtn" aria-label="BACK TO ACCOUNTS" onClick={() => go('accounts')}><Icon n="left" /></button>{sel.name}</h1>
+        <header className="page-head"><h1><button className="iconbtn" aria-label="BACK TO ACCOUNTS" onClick={() => go('accounts')}><Icon n="left" /></button>{sel.name}{sel.family && ` · ${sel.family}`}</h1>
           <div className="row"><button className="btn small" onClick={() => add(sel.kind === 'LOAN' ? { type: 'EMI', to: sel.id, who: sel.owner } : { type: 'EXPENSE', from: sel.id })}><Icon n="plus" />ENTRY</button>{!listed && <button className="btn small" onClick={() => setActual(sel)}>{sel.kind === 'INVEST' ? 'UPDATE VALUE' : 'SET ACTUAL BALANCE'}</button>}<button className="btn small" onClick={() => setForm({ acc: sel })}>EDIT OR DELETE</button></div></header>
         <section className="panel acc-top"><div><span>{f.tag}</span><strong className="num">{inr(f.b)}</strong><small className={f.late ? 'late' : ''}>{f.note}</small><small>{f.more}</small></div>
           {sel.kind === 'CARD' && f.b > 0 && <button className="btn primary" onClick={() => add({ type: 'TRANSFER', to: sel.id, amount: f.s!.billed || f.b, who: sel.owner })}>PAY CARD BILL</button>}
-          {sel.kind === 'INVEST' && <button className="btn primary" onClick={() => add({ type: 'TRANSFER', to: sel.id, who: sel.owner })}>INVEST MORE</button>}
+          {sel.kind === 'INVEST' && <div className="row"><button className="btn primary" onClick={() => add({ type: 'TRANSFER', to: sel.id, who: sel.owner })}>INVEST MORE</button>{listed && <button className="btn" onClick={() => add({ type: 'TRANSFER', from: sel.id, who: sel.owner })}>SELL</button>}</div>}
           {sel.kind === 'LOAN' && <button className="btn primary" onClick={() => add({ type: 'EMI', to: sel.id, who: sel.owner })}>PAY EMI</button>}</section>
         {(sel.sub === 'MUTUAL FUND' || sel.sub === 'STOCKS' || listed) && <FundPanel acc={sel} />}
         <section className="panel"><h2>STATEMENT</h2><ul className="lines">{rows.slice(0, cap).map(({ t, bal }) => <TxnRow key={t.id} t={t} dated acc={sel.id} bal={bal} />)}
@@ -39,13 +39,15 @@ export function Accounts() {
       </>
     );
   }
-  const group = (k: Account['kind']) => { const l = list.filter(a => a.kind === k && !a.closed); if (!l.length) return null; const fs = l.map(a => ({ a, f: facts(a) })); return (
+  const families = [...new Set(list.flatMap(a => (!a.closed && a.family) || []))].sort();
+  const group = (k: Account['kind'], family?: string) => { const l = list.filter(a => a.kind === k && !a.closed && a.family === family); if (!l.length) return null; const fs = l.map(a => ({ a, f: facts(a) })); return (
     <section key={k} className="acc-group"><h2>{KIND_NAME[k]}<Money p={fs.reduce((s, x) => s + x.f.b, 0)} /></h2><div className="acc-grid">{fs.map(({ a, f }) => (
-      <article key={a.id} className="acc"><a className="acc-main" href={`#accounts?id=${a.id}`}><span className="acc-name">{a.name}</span><span className="own">{k === 'INVEST' ? `${typeLabel(a)} · ` : ''}{whoName(book, a.owner)}</span><strong className="num">{inr(f.b)}</strong>
+      <article key={a.id} className="acc"><a className="acc-main" href={`#accounts?id=${a.id}`}><span className="acc-name">{a.name}</span><span className="own">{k === 'INVEST' ? `${typeLabel(a)} · ` : ''}{accWho(book, a)}</span><strong className="num">{inr(f.b)}</strong>
         {f.s && a.limit ? <Meter part={f.s.owed} whole={a.limit} label="LIMIT USED" /> : null}<small className={f.late ? 'late' : ''}>{f.note}</small><small>{f.more}</small></a><div className="acc-acts"><button className="link" onClick={() => add(k === 'LOAN' ? { type: 'EMI', to: a.id, who: a.owner } : { type: 'EXPENSE', from: a.id })}>+ ENTRY</button><button className="link" onClick={() => setForm({ acc: a })}>{k === 'INVEST' && !fundsOf(a).length ? 'EDIT / UPDATE VALUE' : 'EDIT'}</button></div></article>))}</div></section>); };
   const closed = list.filter(a => a.closed);
   return <><header className="page-head"><h1>ACCOUNTS</h1><button className="btn" onClick={() => setForm({})}><Icon n="plus" />ADD ACCOUNT</button></header>
     {list.length === 0 && <section className="panel"><p className="empty">NO ACCOUNTS YET. ADD A BANK ACCOUNT, CASH, CREDIT CARD, STOCKS, MUTUAL FUND OR LOAN.</p></section>}
-    {(['BANK', 'CASH', 'CARD', 'INVEST', 'LOAN'] as const).map(group)}
+    {(['BANK', 'CASH', 'CARD', 'INVEST', 'LOAN'] as const).map(k => group(k))}
+    {families.map(f => <section key={f} className="family"><header><h2>{f}</h2><p className="help">NOT IN YOUR NET WORTH. <a className="link" href={`#invest?of=${encodeURIComponent(f)}`}>SEE INVESTMENTS</a></p></header>{(['BANK', 'CASH', 'CARD', 'INVEST', 'LOAN'] as const).map(k => group(k, f))}</section>)}
     {closed.length > 0 && <p className="help">CLOSED: {closed.map(a => <a key={a.id} className="link" href={`#accounts?id=${a.id}`}>{a.name}</a>)}</p>}{modals}</>;
 }

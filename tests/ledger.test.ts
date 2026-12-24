@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { balance, cardState, detach, duesFor, flow, invested, emisLeft, fundState, monthSum, owedFor, splitEmi, totals, unitsFor } from '../src/lib/ledger';
+import { balance, cardState, detach, duesFor, flow, invested, emisLeft, baseCost, fundState, held, holdings, ours, monthSum, owedFor, splitEmi, totals, unitsFor } from '../src/lib/ledger';
 import { addMonths, clean, dayIn, inr, toPaise } from '../src/lib/format';
 import { findShares, navFor, readNav, readShares } from '../src/lib/nav';
 import type { Account, Book, Txn } from '../src/lib/types';
@@ -111,15 +111,16 @@ test('a SIP adds units to its fund; without a fund it still counts as money', ()
   const s = fundState(listed, t);
   expect([s.rows[0].units, s.rows[0].cost, s.loose, s.put]).toEqual([110.391, 1000000, 3000, 1013000]);
   expect(s.value).toBe(Math.round(110.391 * 9623.68) + 21000 + 3000);
-  const sold = fundState(listed, [...t, tx('TRANSFER', '2026-12-13', 50000, { from: 'm', to: 'b', at: 203, ...lot('f', 5) })]);
-  expect([sold.rows[0].units, sold.rows[0].cost]).toEqual([105.391, 950000]);
+  const sold2 = tx('TRANSFER', '2026-12-13', 50000, { from: 'm', to: 'b', at: 203, ...lot('f', 5) }), sold = fundState(listed, [...t, sold2]);
+  const out = Math.round(1000000 * 5 / 110.391);
+  expect([sold.rows[0].units, sold.rows[0].cost, sold.booked]).toEqual([105.391, 1000000 - out, 50000 - out]); expect(held(listed, [...t, sold2]).booked).toBe(50000 - out);
   // Moving to another listed account: its lot belongs to the other side, so here it is money that left.
   expect(fundState(listed, [tx('TRANSFER', '2026-12-13', 500, { from: 'm', to: 'z', at: 203, lot: { acc: 'z', fund: 'f', units: 1 } })]).loose).toBe(-500);
 });
 test('opening + incoming - outgoing = closing with a fund list too', () => {
   const t = [tx('TRANSFER', '2026-11-05', 4000, { from: 'b', to: 'm', at: 50 }), tx('TRANSFER', '2026-12-10', 100000, { from: 'b', to: 'm', at: 200, ...lot('f', 10) }), tx('TRANSFER', '2027-01-03', 700, { from: 'm', to: 'b', at: 201, ...lot('g', 1) }), tx('ADJUST', '2026-12-15', 50, { to: 'm', at: 202, ...lot('f', 1) })];
   for (const [a, b] of [['2026-11-01', '2026-11-30'], ['2026-12-01', '2026-12-31'], ['2027-01-01', '2027-01-31']]) { const f = flow(listed, t, a, b); expect(f.opening + f.incoming - f.outgoing).toBe(f.closing); }
-  const s = fundState(listed, t); expect(s.put).toBe(s.rows.reduce((x, r) => x + r.cost, s.loose)); expect(flow(listed, t, '2027-01-01', '2027-01-31').closing).toBe(s.put);
+  const s = fundState(listed, t); expect(s.put).toBe(s.rows.reduce((x, r) => x + r.cost, s.loose) - s.booked); expect(flow(listed, t, '2027-01-01', '2027-01-31').closing).toBe(s.put);
 });
 test('deleting the bank account keeps the units its SIP bought', () => {
   const t = [tx('TRANSFER', '2026-12-10', 100000, { from: 'b', to: 'm', at: 200, ...lot('f', 10) })], b = { ...book, accounts: { ...book.accounts, m: listed } };
@@ -139,4 +140,16 @@ test('share list: checked, and the exact symbol is found first', () => {
   expect(l.map(x => x.px.date)).toEqual(['2026-12-23', '2026-12-20']);
   expect(findShares(l, 'tata').map(x => x.symbol)).toEqual(['TATA', 'TATAPOWER']); expect(findShares(l, 'power tata')).toHaveLength(1);
   expect(() => readShares({})).toThrow();
+});
+test('typing a new cost after a sale comes out as typed', () => {
+  const t = [tx('TRANSFER', '2026-12-10', 100000, { from: 'b', to: 'm', at: 200, ...lot('f', 10) }), tx('TRANSFER', '2026-12-11', 50000, { from: 'm', at: 201, ...lot('f', 55) })], f = listed.funds!.f;
+  const cost = baseCost(listed, t, f, 777700); expect(fundState({ ...listed, funds: { f: { ...f, cost } } }, t).rows[0].cost).toBe(777700);
+});
+test('family accounts are tracked but never counted as ours', () => {
+  const dad = { ...listed, id: 'd', family: 'DAD', funds: { f: { ...F('f', 100, 900000, 110), isin: 'X', px: { nav: 110, date: '2026-12-22', prev: 100 } } } }, dadBank = acc('db', 'BANK', 500000, { family: 'DAD' });
+  const b = { ...book, accounts: { ...book.accounts, d: dad, db: dadBank } };
+  const t = [tx('TRANSFER', '2026-12-10', 110000, { to: 'd', at: 200, lot: { acc: 'd', fund: 'f', units: 10 } }), tx('EXPENSE', '2026-12-11', 700, { from: 'db' }), tx('INCOME', '2026-12-11', 900, { to: 'db' }), tx('EXPENSE', '2026-12-12', 50, { from: 'b' }), tx('TRANSFER', '2026-12-13', 1000, { from: 'b', to: 'db' })];
+  expect(balance(dad, t)).toBe(1210000); expect(holdings(dad, t, '2026-12-31')).toMatchObject([{ units: 110, cost: 1010000, value: 1210000, day: 110000 }]);
+  expect(totals(b, t, '2026-12-31')).toEqual(totals(book, [t[3], t[4]], '2026-12-31'));
+  expect(ours(b, t).map(x => x.amount)).toEqual([50, 1000]); expect(monthSum(ours(b, t), '2026-12', b)).toEqual({ income: 0, spent: 50, invested: 0 });
 });

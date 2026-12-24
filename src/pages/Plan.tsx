@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useBook, whoName } from '../lib/store';
 import type { Goal, Recurring } from '../lib/types';
 import { addMonths, clean, inr, newId, showMonth, toInput, toPaise, today, ymOf } from '../lib/format';
-import { balance, duesFor, monthSum, spendBy } from '../lib/ledger';
+import { balance, duesFor, isOurs, monthSum, ours, spendBy } from '../lib/ledger';
 import { EVERY, monthDay, RecurringForm } from '../forms';
 import { AccountSelect, Field, Icon, Meter, Modal, Money, MonthNav, sortAcc } from '../ui';
 import { DueRow } from './Home';
@@ -10,7 +10,7 @@ import { DueRow } from './Home';
 export function Monthly() {
   const { book, txns } = useBook(); const [ym, setYm] = useState(ymOf(today())); const [form, setForm] = useState<{ rec?: Recurring } | null>(null);
   const dues = duesFor(ym, book, txns), all = Object.values(book.recurring).sort((a, b) => a.name.localeCompare(b.name));
-  const sum = (inc: boolean) => dues.filter(d => (d.r.type === 'INCOME') === inc && !d.skipped).reduce((s, d) => s + d.amount, 0);
+  const sum = (inc: boolean) => dues.filter(d => isOurs(book, d.r) && (d.r.type === 'INCOME') === inc && !d.skipped).reduce((s, d) => s + d.amount, 0);
   return <>
     <header className="page-head"><h1>BILLS & SALARY</h1><div className="row"><MonthNav ym={ym} set={setYm} /><button className="btn" onClick={() => setForm({})}><Icon n="plus" />ADD</button></div></header>
     <section className="panel"><h2>{showMonth(ym)}</h2>
@@ -21,7 +21,7 @@ export function Monthly() {
 }
 
 function BudgetForm({ id, onClose }: { id: string; onClose: () => void }) {
-  const { book, txns, put, say } = useBook(); const [cat, setCat] = useState(id); const [v, setV] = useState(toInput(book.budgets[id])); const [err, setErr] = useState('');
+  const { book, txns: every, put, say } = useBook(), txns = ours(book, every); const [cat, setCat] = useState(id); const [v, setV] = useState(toInput(book.budgets[id])); const [err, setErr] = useState('');
   const m = ymOf(today()), past = [1, 2, 3].map(n => txns.filter(t => ymOf(t.date) === addMonths(m, -n) && (cat === 'ALL' || t.cat === cat))).map(l => spendBy(l, () => 'x')[0]?.[1] ?? 0).filter(x => x > 0);
   return <Modal title="MONTHLY SPENDING TARGET" onClose={onClose}><form className="form" onSubmit={e => { e.preventDefault(); const p = toPaise(v); if (!p || p <= 0) return setErr('ENTER AN AMOUNT MORE THAN ZERO.'); put(['budgets', cat], p); say('TARGET SAVED'); onClose(); }}>
     <Field label="FOR" wide><select required disabled={!!id} value={cat} onChange={e => setCat(e.target.value)}><option value="">CHOOSE</option><option value="ALL">ALL SPENDING</option>{Object.values(book.categories).filter(c => c.kind === 'EXPENSE' && !c.hidden).sort((a, b) => a.name.localeCompare(b.name)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
@@ -41,7 +41,7 @@ function GoalForm({ goal, onClose }: { goal?: Goal; onClose: () => void }) {
 }
 
 export function Targets() {
-  const { book, txns } = useBook(); const now = today(), [ym, setYm] = useState(ymOf(now)); const [bud, setBud] = useState<string | null>(null); const [goal, setGoal] = useState<{ goal?: Goal } | null>(null);
+  const { book, txns: every } = useBook(), txns = ours(book, every); const now = today(), [ym, setYm] = useState(ymOf(now)); const [bud, setBud] = useState<string | null>(null); const [goal, setGoal] = useState<{ goal?: Goal } | null>(null);
   const by = new Map(spendBy(txns.filter(t => ymOf(t.date) === ym), t => t.cat)); const total = monthSum(txns, ym, book).spent;
   const buds = Object.entries(book.budgets).map(([id, b]) => ({ id, b, name: id === 'ALL' ? 'ALL SPENDING' : book.categories[id]?.name ?? '?', v: id === 'ALL' ? total : by.get(id) ?? 0 })).sort((a, b) => (a.id === 'ALL' ? -1 : b.id === 'ALL' ? 1 : b.v / b.b - a.v / a.b));
   const goals = Object.values(book.goals);
@@ -52,7 +52,7 @@ export function Targets() {
       <ul className="targets">{buds.map(x => <li key={x.id}><button onClick={() => setBud(x.id)}><b>{x.name}</b><span className="num">{inr(x.v, false)} OF {inr(x.b, false)}</span><Meter part={x.v} whole={x.b} label={`${x.name}: ${inr(x.v)} OF ${inr(x.b)}`} /><small className={x.v > x.b ? 'late' : ''}>{x.v > x.b ? `${inr(x.v - x.b, false)} OVER` : `${inr(x.b - x.v, false)} LEFT`}</small></button></li>)}</ul></section>
     <section className="panel"><div className="row"><h2>SAVING GOALS</h2><button className="btn small" onClick={() => setGoal({})}><Icon n="plus" />ADD</button></div>
       {goals.length === 0 && <p className="empty">{sortAcc(book).some(a => a.kind === 'INVEST') ? 'NAME WHAT YOU ARE SAVING FOR AND LINK IT TO AN ACCOUNT TO TRACK IT AUTOMATICALLY.' : 'NAME WHAT YOU ARE SAVING FOR.'}</p>}
-      <ul className="targets">{goals.map(g => { const a = book.accounts[g.account ?? ''], v = a ? balance(a, txns, now) : g.saved ?? 0, need = g.target - v; const months = g.by ? (+g.by.slice(0, 4) - +now.slice(0, 4)) * 12 + +g.by.slice(5) - +now.slice(5, 7) + 1 : 0;
+      <ul className="targets">{goals.map(g => { const a = book.accounts[g.account ?? ''], v = a ? balance(a, every, now) : g.saved ?? 0, need = g.target - v; const months = g.by ? (+g.by.slice(0, 4) - +now.slice(0, 4)) * 12 + +g.by.slice(5) - +now.slice(5, 7) + 1 : 0;
         return <li key={g.id}><button onClick={() => setGoal({ goal: g })}><b>{g.name}</b><span className="num">{inr(v, false)} OF {inr(g.target, false)}</span><div className="goal"><Meter part={Math.min(v, g.target)} whole={g.target} label={`${g.name} PROGRESS`} /></div><small>{need <= 0 ? 'REACHED' : g.by ? (months > 0 ? `SAVE ${inr(Math.ceil(need / months / 100) * 100, false)} A MONTH TO REACH IT BY ${showMonth(g.by)}` : `${inr(need, false)} SHORT AT ${showMonth(g.by)}`) : `${inr(need, false)} TO GO`}</small></button></li>; })}</ul></section>
     {bud !== null && <BudgetForm id={bud} onClose={() => setBud(null)} />}{goal && <GoalForm {...goal} onClose={() => setGoal(null)} />}
   </>;

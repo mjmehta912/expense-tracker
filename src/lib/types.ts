@@ -12,11 +12,12 @@ export interface Account {
   funds?: Record<string, Fund>; fundsAt?: number;     // INVEST: when any fund is listed, the list is the value
   limit?: number; stmtDay?: number; dueDay?: number;   // CARD
   rate?: number;                       // LOAN: yearly interest %
+  family?: string;                     // DAD, MOM: tracked, but outside our net worth, income and spending
   closed?: boolean; order: number;
 }
 /** Units and cost already held when listed. Later buying and selling comes from entries that carry a lot. */
 /** A mutual fund has its AMFI code, a share its ISIN. */
-export interface Fund { id: string; code?: number; isin?: string; name: string; units: number; cost: number; px: { nav: number; date: string } }
+export interface Fund { id: string; code?: number; isin?: string; name: string; units: number; cost: number; px: { nav: number; date: string; prev?: number } }
 /** Which fund an entry bought or sold. A fund that no longer exists means it is already in the listed units. */
 export interface Lot {
   acc: string; fund: string; units: number;

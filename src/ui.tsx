@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Account, Book } from './lib/types';
-import { whoName } from './lib/store';
+import { accWho } from './lib/store';
 import { inr, short, showMonth, addMonths, monShort, fyRange, monthRange, today, ymOf, type Range } from './lib/format';
 
 const PATHS: Record<string, string> = {
   home: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', list: 'M4 6h16M4 12h16M4 18h10', wallet: 'M3 7h16a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 7l12-4v4M16 13.5h2',
   bill: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', target: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8z',
-  chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', plus: 'M12 5v14M5 12h14',
+  chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3', trend: 'M3 17l6-6 4 4 8-8M15 7h6v6', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', plus: 'M12 5v14M5 12h14',
   left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18', check: 'M5 12l5 5L19 7',
 };
 export const Icon = ({ n }: { n: string }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[n]} /></svg>;
@@ -51,7 +51,7 @@ export function AccountSelect({ book, value, onChange, kinds, required = true, e
   return (
     <select value={value ?? ''} required={required} onChange={e => onChange(e.target.value)}>
       <option value="">{empty}</option>
-      {groups.map(k => <optgroup key={k} label={KIND_NAME[k]}>{list.filter(a => a.kind === k).map(a => <option key={a.id} value={a.id}>{a.name} · {whoName(book, a.owner)}</option>)}</optgroup>)}
+      {groups.map(k => <optgroup key={k} label={KIND_NAME[k]}>{list.filter(a => a.kind === k).map(a => <option key={a.id} value={a.id}>{a.name} · {accWho(book, a)}</option>)}</optgroup>)}
     </select>
   );
 }

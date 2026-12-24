@@ -2,13 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { Account, Fund } from './lib/types';
 import { useBook } from './lib/store';
 import { clean, dayMon, inr, newId, showDate, toInput, toPaise, today } from './lib/format';
-import { balance, fundState, fundsOf, toUnits } from './lib/ledger';
+import { balance, baseCost, fundState, fundsOf, toUnits } from './lib/ledger';
 import { findShares, latestNav, refreshPrices, searchFunds, shareList, type Price } from './lib/nav';
 import { Field, Icon, Modal } from './ui';
 
-const showNav = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 4 });
-const showUnits = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 4 });
-const gainText = (g: number, cost: number) => `${g < 0 ? '−' : '+'}${inr(Math.abs(g), false)}${cost > 0 ? ` (${((g / cost) * 100).toFixed(1)}%)` : ''}`;
+export const showNav = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 4 });
+export const showUnits = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 4 });
+export const gainText = (g: number, cost: number) => `${g < 0 ? '−' : g > 0 ? '+' : ''}${inr(Math.abs(g), false)}${cost > 0 ? ` (${Math.abs((g / cost) * 100).toFixed(1)}%)` : ''}`;
 
 interface Pick { name: string; code?: number; isin?: string; px?: Price }
 const find = async (stock: boolean, q: string): Promise<Pick[]> => (stock ? findShares(await shareList(), q).map(s => ({ name: `${s.symbol} · ${s.name}`, isin: s.isin, px: s.px })) : searchFunds(q));
@@ -54,7 +54,8 @@ function FundForm({ acc, fund, onClose }: { acc: Account; fund?: Fund; onClose: 
     if (u === null || (!fund && u === 0)) return setErr(stock ? 'ENTER THE QUANTITY AS A NUMBER, LIKE 10.' : 'ENTER THE UNITS AS A NUMBER, LIKE 152.347.');
     if (c === null || (!fund && c < 0)) return setErr(avg ? 'ENTER THE AVERAGE BUY PRICE AS A NUMBER, LIKE 1235.50.' : 'ENTER THE AMOUNT INVESTED AS A NUMBER.');
     // What you type is today's total. Units bought through entries are kept apart, so they are taken off here.
-    const v: Fund = { id: fund?.id ?? newId(), code: pick.code, isin: pick.isin, name: clean(pick.name), px, units: u - (now ? now.units - fund!.units : 0), cost: c - (now ? now.cost - fund!.cost : 0) };
+    const v: Fund = { id: fund?.id ?? newId(), code: pick.code, isin: pick.isin, name: clean(pick.name), px, units: u - (now ? now.units - fund!.units : 0), cost: c };
+    if (now) v.cost = c === now.cost && v.units === fund!.units ? fund!.cost : baseCost(acc, txns, v, c);
     if (!fundsOf(acc).length) put(['accounts', acc.id, 'fundsAt'], Date.now());
     put(['accounts', acc.id, 'funds', v.id], v); say(fund ? 'UPDATED' : stock ? 'SHARE ADDED' : 'FUND ADDED'); onClose();
   }

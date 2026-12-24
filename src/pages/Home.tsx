@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useNav } from '../App';
-import { useBook, whoName } from '../lib/store';
+import { accWho, useBook, whoName } from '../lib/store';
 import type { Who } from '../lib/types';
 import { addMonths, dayMon, daysBetween, fyRange, inr, monthRange, showDate, today, ymOf, type Range } from '../lib/format';
-import { balance, between, cardState, catKey, catName, flow, monthSum, openDues, spendBy, sum, totals, type Due } from '../lib/ledger';
+import { balance, between, cardState, catKey, catName, flow, isOurs, monthSum, openDues, ours, spendBy, sum, totals, type Due } from '../lib/ledger';
 import { AccountForm, fromDue, typeLabel } from '../forms';
 import { FlowChart, Icon, Meter, Money, RangePicker, sortAcc } from '../ui';
 import { TxnRow } from './Entries';
@@ -31,10 +31,10 @@ const saved = (): Range => {
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
 export function Home() {
-  const { book, txns } = useBook(); const { go, add } = useNav(); const now = today();
+  const { book, txns: every } = useBook(); const { go, add } = useNav(); const now = today(), txns = ours(book, every);
   const [r, setR] = useState(saved); const [form, setForm] = useState(false);
   const pick = (v: Range) => { setR(v); localStorage.setItem('period', JSON.stringify(v)); };
-  const list = sortAcc(book);
+  const list = sortAcc(book).filter(a => !a.family);
   if (!list.length) return <><header className="page-head"><h1>DASHBOARD</h1></header>
     <section className="panel first"><h2>ADD YOUR FIRST ACCOUNT</h2><p className="help">A BANK ACCOUNT, CASH, CREDIT CARD, STOCKS, MUTUAL FUND OR LOAN. USE YOUR OWN NAMES, AND CHANGE OR DELETE ANY OF THEM LATER.</p><button className="btn primary" onClick={() => setForm(true)}><Icon n="plus" />ADD ACCOUNT</button></section>
     {form && <AccountForm onClose={() => setForm(false)} />}</>;
@@ -43,7 +43,7 @@ export function Home() {
   const T = flows.reduce((s, x) => ({ opening: s.opening + x.f.opening, incoming: s.incoming + x.f.incoming, outgoing: s.outgoing + x.f.outgoing, closing: s.closing + x.f.closing, worth: s.worth + x.worth }), { opening: 0, incoming: 0, outgoing: 0, closing: 0, worth: 0 });
   const cats = spendBy(mine, catKey), max = cats[0]?.[1] ?? 0, people = spendBy(mine, t => t.who), via = spendBy(mine, t => t.from);
   const chart = Array.from({ length: 12 }, (_, i) => addMonths(ymOf(r.from), i)).map(k => ({ ym: k, ...monthSum(txns, k, book) }));
-  const dues = openDues(now, book, txns).filter(d => daysBetween(now, d.date) <= 15);
+  const dues = openDues(now, book, every).filter(d => isOurs(book, d.r) && daysBetween(now, d.date) <= 15);
   const cards = list.filter(a => a.kind === 'CARD' && !a.closed).map(a => ({ a, s: cardState(a, txns, now) })).filter(x => x.s.billed > 0);
   const limit = book.budgets.ALL, month = monthSum(txns, ymOf(now), book).spent;
   return (
@@ -57,7 +57,7 @@ export function Home() {
       <section className="worth">
         <a href="#accounts"><span>BANK + CASH</span><b className="num">{inr(tot.bank, false)}</b></a>
         {(tot.put !== 0 || tot.invest !== 0) && <><a href="#accounts"><span>INVESTED</span><b className="num">{inr(tot.put, false)}</b></a>
-          <a href="#accounts"><span>INVESTMENTS NOW</span><b className="num">{inr(tot.invest, false)}</b></a>
+          <a href="#invest"><span>INVESTMENTS NOW</span><b className="num">{inr(tot.invest, false)}</b></a>
           <a href="#accounts"><span>{gain < 0 ? 'LOSS' : 'GAIN'}</span><b className={'num' + (gain > 0 ? ' in' : gain < 0 ? ' late' : '')}>{inr(Math.abs(gain), false)}{tot.put > 0 && ` (${pct(gain / tot.put)})`}</b></a></>}
         {tot.cards !== 0 && <a href="#accounts"><span>CARDS OWED</span><b className="num">{inr(tot.cards, false)}</b></a>}
         {tot.loans !== 0 && <a href="#accounts"><span>LOANS OWED</span><b className="num">{inr(tot.loans, false)}</b></a>}
@@ -80,7 +80,7 @@ export function Home() {
             {dues.map(d => <DueRow key={d.r.id + d.ym} d={d} />)}</ul>}</section>
         <section className="panel span"><h2>OPENING & CLOSING BY ACCOUNT</h2><p className="help">{showDate(r.from)} TO {showDate(r.to)}</p>
           <div className="scroll" tabIndex={0}><table className="stack"><thead><tr><th scope="col">ACCOUNT</th>{['OPENING', 'INCOMING', 'OUTGOING', 'CLOSING', 'WORTH NOW'].map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
-            <tbody>{flows.map(({ a, f, worth }) => <tr key={a.id}><th scope="row"><a href={`#accounts?id=${a.id}`}>{a.name}</a><small>{typeLabel(a)} · {whoName(book, a.owner)}</small></th><td data-l="OPENING">{inr(f.opening, false)}</td><td data-l="INCOMING">{inr(f.incoming, false)}</td><td data-l="OUTGOING">{inr(f.outgoing, false)}</td><td data-l="CLOSING">{inr(f.closing, false)}</td><td data-l="WORTH NOW">{inr(worth, false)}</td></tr>)}
+            <tbody>{flows.map(({ a, f, worth }) => <tr key={a.id}><th scope="row"><a href={`#accounts?id=${a.id}`}>{a.name}</a><small>{typeLabel(a)} · {accWho(book, a)}</small></th><td data-l="OPENING">{inr(f.opening, false)}</td><td data-l="INCOMING">{inr(f.incoming, false)}</td><td data-l="OUTGOING">{inr(f.outgoing, false)}</td><td data-l="CLOSING">{inr(f.closing, false)}</td><td data-l="WORTH NOW">{inr(worth, false)}</td></tr>)}
               <tr className="tot"><th scope="row">TOTAL</th><td data-l="OPENING">{inr(T.opening, false)}</td><td data-l="INCOMING">{inr(T.incoming, false)}</td><td data-l="OUTGOING">{inr(T.outgoing, false)}</td><td data-l="CLOSING">{inr(T.closing, false)}</td><td data-l="WORTH NOW">{inr(T.worth, false)}</td></tr></tbody></table></div>
           <p className="help">INVESTMENTS SHOW THE AMOUNT INVESTED IN OPENING AND CLOSING. CARDS AND LOANS ARE NEGATIVE BECAUSE YOU OWE THEM.</p></section>
         <section className="panel"><h2>LATEST ENTRIES</h2>

@@ -1,6 +1,7 @@
 """Writes the closing price of every NSE and BSE share to one JSON file, from the exchanges' own daily files.
 
 The app downloads the whole list and picks its shares on the phone, so nobody's holdings are in here.
+Each row: ISIN, symbol, name, close, close before that, and the date when it is not the newest.
 Usage: python3 scripts/prices.py out.json
 """
 import csv, io, json, sys, time, urllib.error, urllib.request, zipfile
@@ -41,7 +42,7 @@ def day(d, src):
         rows = []
         for r in csv.DictReader(io.StringIO(raw.decode('utf-8', 'replace'))):
             if r['SctySrs'].strip() in SERIES[src] and len(r['ISIN']) == 12 and float(r['ClsPric']) > 0 and r['TradDt'] == d.isoformat():
-                rows.append((r['ISIN'], r['TckrSymb'].strip(), ' '.join(r['FinInstrmNm'].split()).upper(), float(r['ClsPric']), r['TradDt']))
+                rows.append((r['ISIN'], r['TckrSymb'].strip(), ' '.join(r['FinInstrmNm'].split()).upper(), float(r['ClsPric']), r['TradDt'], float(r['PrvsClsgPric'] or 0)))
         return rows
     except (KeyError, ValueError, zipfile.BadZipFile) as e:  # a web page instead of the file
         print('not a price file:', src, d, repr(e), file=sys.stderr)
@@ -59,7 +60,7 @@ def main(out):
     if len(best) < 3000:
         sys.exit(f'only {len(best)} prices, so nothing is published')
     latest = max(r[4] for r in best.values())
-    rows = [list(r[:4]) if r[4] == latest else list(r) for r in sorted(best.values(), key=lambda r: r[1])]
+    rows = [[*r[:4], r[5]] + ([] if r[4] == latest else [r[4]]) for r in sorted(best.values(), key=lambda r: r[1])]
     with open(out, 'w') as f:
         json.dump({'date': latest, 'rows': rows}, f, separators=(',', ':'))
     print(len(rows), 'prices for', latest, '|', ', '.join(f'{s} {d:%d%b} {len(x)}' for (d, s), x in zip(jobs, days) if x))

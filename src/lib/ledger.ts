@@ -35,23 +35,48 @@ const u4 = (n: number) => Math.round(n * 1e4) / 1e4;
 /**
  * An account that lists its funds. Money moved in before the list was made is already inside the units typed;
  * later money counts through its lot, or as loose money until a fund is chosen. Prices are always the latest.
+ * Selling takes out cost at the average price; the rest of the sale is booked profit or loss.
  */
 export function fundState(a: Account, txns: Txn[], upto = '9999-12-31') {
-  const rows = fundsOf(a).map(f => ({ f, units: f.units, cost: f.cost, value: 0 })), by = new Map(rows.map(r => [r.f.id, r]));
+  const rows = fundsOf(a).map(f => ({ f, units: f.units, cost: f.cost, booked: 0, value: 0 })), by = new Map(rows.map(r => [r.f.id, r]));
   let loose = 0, put = rows.reduce((s, r) => s + r.cost, 0);
-  for (const t of txns) {
-    const d = delta(t, a.id); if (!d || t.date < a.openingDate) continue;
+  const mine = txns.filter(t => (t.from === a.id || t.to === a.id) && t.date >= a.openingDate).sort((x, y) => x.date.localeCompare(y.date) || x.at - y.at);
+  for (const t of mine) {
+    const d = delta(t, a.id); if (!d) continue;
     const lot = t.lot?.acc === a.id ? t.lot : undefined, row = lot && by.get(lot.fund), counted = lot ? !!row : t.at > (a.fundsAt ?? 0), on = t.date <= upto, adj = t.type === 'ADJUST';
     // Works back to the money put in before all entries, so past periods still add up.
     if (!counted && !adj) put -= d;
     if (counted && adj) put += d;
     if (on && !adj) put += d;
     if (!counted || !on) continue;
-    if (row) { row.cost += d; row.units += Math.sign(d) * lot!.units; } else loose += d;
+    if (!row) loose += d;
+    else if (d > 0) { row.cost += d; row.units = u4(row.units + lot!.units); }
+    else { const out = Math.round(row.cost * (row.units > 0 ? Math.min(1, lot!.units / row.units) : 1)); row.cost -= out; row.booked += -d - out; row.units = u4(row.units - lot!.units); }
   }
-  for (const r of rows) { r.units = u4(r.units); r.value = Math.round(r.units * r.f.px.nav * 100); }
-  return { rows, loose, put, value: rows.reduce((s, r) => s + r.value, loose) };
+  for (const r of rows) r.value = Math.round(r.units * r.f.px.nav * 100);
+  return { rows, loose, put, booked: rows.reduce((s, r) => s + r.booked, 0), value: rows.reduce((s, r) => s + r.value, loose) };
 }
+/** The listed cost that makes a fund's cost today come out at the figure typed. Later sales shrink it in proportion. */
+export function baseCost(a: Account, txns: Txn[], f: Fund, want: number) {
+  const at = (cost: number) => fundState({ ...a, funds: { [f.id]: { ...f, cost } } }, txns).rows[0]?.cost ?? cost, low = at(0), part = (at(1e10) - low) / 1e10;
+  return part > 1e-6 ? Math.round((want - low) / part) : f.cost;
+}
+/** What an investment account holds now: the cost of what is still held, and profit already booked by selling. */
+export function held(a: Account, txns: Txn[], upto: string) {
+  if (!fundsOf(a).length) return { cost: invested(a, txns, upto), value: balance(a, txns, upto), booked: 0 };
+  const s = fundState(a, txns, upto);
+  return { cost: s.rows.reduce((x, r) => x + r.cost, s.loose), value: s.value, booked: s.booked };
+}
+export interface Holding { key: string; acc: Account; name: string; units?: number; cost: number; value: number; px?: Fund['px']; day?: number }
+export function holdings(a: Account, txns: Txn[], upto: string): Holding[] {
+  if (!fundsOf(a).length) { const h = held(a, txns, upto); return h.cost || h.value ? [{ key: a.id, acc: a, name: a.name, cost: h.cost, value: h.value }] : []; }
+  const s = fundState(a, txns, upto), l: Holding[] = s.rows.filter(r => r.units > 0).map(r => ({ key: a.id + r.f.id, acc: a, name: r.f.name, units: r.units, cost: r.cost, value: r.value, px: r.f.px, day: r.f.px.prev ? Math.round(r.units * (r.f.px.nav - r.f.px.prev) * 100) : undefined }));
+  if (s.loose) l.push({ key: a.id + 'loose', acc: a, name: `NOT LINKED YET IN ${a.name}`, cost: s.loose, value: s.loose });
+  return l;
+}
+/** Entries and repeating items that touch at least one account of our own. Family-only ones stay out of our figures. */
+export const isOurs = (book: Book, t: { from?: string; to?: string }) => { const l = [t.from, t.to].filter(Boolean) as string[]; return !l.length || l.some(id => !book.accounts[id]?.family); };
+export const ours = (book: Book, txns: Txn[]) => txns.filter(t => isOurs(book, t));
 
 export interface Flow { opening: number; incoming: number; outgoing: number; closing: number }
 /** Opening and closing for a period. Investments show the amount invested, not market value. */
@@ -112,7 +137,7 @@ export interface MonthSum { income: number; spent: number; invested: number }
 export function monthSum(txns: Txn[], ym: string, book: Book): MonthSum { return sum(txns.filter(t => ymOf(t.date) === ym), book); }
 export function sum(txns: Txn[], book: Book): MonthSum {
   const r = { income: 0, spent: 0, invested: 0 };
-  const inv = (id?: string) => !!id && book.accounts[id]?.kind === 'INVEST';
+  const inv = (id?: string) => !!id && book.accounts[id]?.kind === 'INVEST' && !book.accounts[id].family;
   for (const t of txns) {
     if (isSpend(t)) r.spent += t.amount;
     else if (t.type === 'INCOME') r.income += t.amount;
@@ -170,9 +195,10 @@ export function detach(id: string, txns: Txn[], book: Book, emiCat?: string): { 
 export function totals(book: Book, txns: Txn[], now: string) {
   const r = { bank: 0, cards: 0, invest: 0, put: 0, loans: 0, assets: 0, debts: 0, net: 0 };
   for (const a of Object.values(book.accounts)) {
+    if (a.family) continue;
     const b = balance(a, txns, now);
     if (a.kind === 'CARD') r.cards -= b; else if (a.kind === 'LOAN') r.loans -= b;
-    else if (a.kind === 'INVEST') { r.invest += b; r.put += invested(a, txns, now); } else r.bank += b;
+    else if (a.kind === 'INVEST') { r.invest += b; r.put += held(a, txns, now).cost; } else r.bank += b;
     r.net += b;
   }
   r.assets = r.bank + r.invest; r.debts = r.cards + r.loans;

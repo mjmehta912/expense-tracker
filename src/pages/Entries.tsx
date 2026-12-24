@@ -3,14 +3,14 @@ import { useNav } from '../App';
 import { useBook, whoName } from '../lib/store';
 import type { Book, Txn } from '../lib/types';
 import { clean, dayMon, inr, showDate, today } from '../lib/format';
-import { catKey, delta, isSpend } from '../lib/ledger';
+import { catKey, delta, isOurs, isSpend, ours } from '../lib/ledger';
 import { AccountSelect, Field, Icon, Money } from '../ui';
 
 const LABEL = { EXPENSE: 'OUTGOING', INCOME: 'INCOMING', TRANSFER: 'TRANSFER', EMI: 'LOAN EMI', ADJUST: 'CORRECTION' };
 export function describe(t: Txn, book: Book) {
   const n = (id?: string) => (id ? book.accounts[id]?.name ?? 'DELETED ACCOUNT' : '');
   const kind = t.to ? book.accounts[t.to]?.kind : undefined;
-  const title = t.payee || (t.type === 'TRANSFER' ? (kind === 'CARD' ? 'CARD BILL PAID' : kind === 'INVEST' ? 'INVESTED' : 'TRANSFER') : t.type === 'EMI' ? n(t.to) : t.type === 'ADJUST' ? t.note ?? 'CORRECTION' : book.categories[t.cat ?? '']?.name ?? LABEL[t.type]);
+  const title = t.payee || (t.type === 'TRANSFER' ? (kind === 'CARD' ? 'CARD BILL PAID' : kind === 'INVEST' ? (t.lot ? 'BOUGHT' : 'INVESTED') : t.lot && t.from === t.lot.acc ? 'SOLD' : 'TRANSFER') : t.type === 'EMI' ? n(t.to) : t.type === 'ADJUST' ? t.note ?? 'CORRECTION' : book.categories[t.cat ?? '']?.name ?? LABEL[t.type]);
   const cat = t.type === 'EMI' ? 'LOAN EMI' : book.categories[t.cat ?? '']?.name;
   const path = t.from && t.to ? `${n(t.from)} → ${n(t.to)}` : n(t.from ?? t.to);
   const f = t.lot && book.accounts[t.lot.acc]?.funds?.[t.lot.fund];
@@ -22,7 +22,7 @@ export function TxnRow({ t, dated, acc, bal }: { t: Txn; dated?: boolean; acc?: 
   const v = acc ? delta(t, acc) : isSpend(t) ? -t.amount : t.amount, neutral = !acc && t.type === 'TRANSFER';
   return <li><button className="line" onClick={() => edit(t)}>
     {dated && <time>{dayMon(t.date)}</time>}
-    <div className="grow"><b>{d.title}</b><small>{[d.cat !== d.title && d.cat, d.path, d.lot, t.who !== 'BOTH' && whoName(book, t.who), t.note !== d.title && t.note].filter(Boolean).join(' · ')}</small></div>
+    <div className="grow"><b>{d.title}</b><small>{[d.cat !== d.title && d.cat, d.path, d.lot, isOurs(book, t) && t.who !== 'BOTH' && whoName(book, t.who), t.note !== d.title && t.note].filter(Boolean).join(' · ')}</small></div>
     <span className="right"><Money p={v} sign={!neutral} />{bal !== undefined && <small className="num">{inr(bal)}</small>}</span>
   </button></li>;
 }
@@ -39,12 +39,13 @@ export const txnCsv = (name: string, list: Txn[], book: Book) => csv(name, [['DA
   ...list.map(t => [t.date, LABEL[t.type], t.amount / 100, describe(t, book).cat ?? '', book.accounts[t.from ?? '']?.name ?? '', book.accounts[t.to ?? '']?.name ?? '', t.payee ?? '', whoName(book, t.who), t.note ?? ''])]);
 
 export function Entries() {
-  const { book, txns } = useBook(); const { q, add } = useNav();
+  const { book, txns: every } = useBook(); const { q, add } = useNav();
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [text, setText] = useState(''); const [type, setType] = useState(''); const [acc, setAcc] = useState(''); const [cat, setCat] = useState(''); const [who, setWho] = useState('');
   useEffect(() => { setFrom(q.get('from') ?? ''); setTo(q.get('to') ?? ''); setCat(q.get('cat') ?? ''); }, [q]);
   const [cap, setCap] = useState(200);
-  const s = clean(text);
+  // Family entries show only when you pick one of their accounts.
+  const s = clean(text), txns = book.accounts[acc]?.family ? every : ours(book, every);
   const list = txns.filter(t => (!from || t.date >= from) && (!to || t.date <= to) && (!type || t.type === type) && (!acc || t.from === acc || t.to === acc) && (!cat || (cat === 'NONE' ? isSpend(t) && !catKey(t) : catKey(t) === cat)) && (!who || t.who === who)
     && (!s || [t.payee, t.note, book.categories[t.cat ?? '']?.name, book.accounts[t.from ?? '']?.name, book.accounts[t.to ?? '']?.name, String(t.amount / 100)].some(x => x?.includes(s))));
   const inn = list.reduce((a, t) => a + (t.type === 'INCOME' ? t.amount : 0), 0), out = list.reduce((a, t) => a + (isSpend(t) ? t.amount : 0), 0);

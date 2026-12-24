@@ -19,6 +19,8 @@ A shared household account book for two people: bank accounts, credit cards, inv
 - A MUTUAL FUND account can list its funds. Its value is then units x NAV, and a transfer into it can say which fund it bought and how many units. NAV comes from mfapi.in (AMFI data); only fund codes are sent.
 - A SIP saved without units starts as an estimate and is set right from the NAV of its own date once that is out. Units you type are never changed.
 - A STOCKS account lists shares the same way. `.github/workflows/prices.yml` puts the closing price of every NSE and BSE share on the `prices` branch each evening; the app reads the whole list, so it never shows which shares you own.
+- An account can belong to FAMILY (DAD, MOM). It is tracked and shown under INVESTMENTS, but left out of net worth, income, spending and targets. Its investments can be bought and sold without a bank account.
+- Selling part of a holding takes out cost at the average price; the rest is booked profit or loss.
 - Text is saved in capitals. Amounts are saved as whole paise.
 
 ## Commands
@@ -31,7 +33,7 @@ npm run test:rules   # security rules (needs Java 21+)
 npm run deploy       # test, build, publish site and rules
 ```
 
-Full browser test: start `firebase emulators:start --project demo-book --only auth,firestore` and `npm run dev:emu`, then run `node tests/e2e.mjs <screenshot-folder>` `node tests/funds.mjs <screenshot-folder>` and `node tests/stocks.mjs <screenshot-folder>`. They can run at the same time.
+Full browser test: start `firebase emulators:start --project demo-book --only auth,firestore` and `npm run dev:emu`, then run `node tests/e2e.mjs <screenshot-folder>`, `node tests/funds.mjs <screenshot-folder>`, `node tests/stocks.mjs <screenshot-folder>` and `node tests/family.mjs <screenshot-folder>`. They can run at the same time.
 
 ## Data and access
 

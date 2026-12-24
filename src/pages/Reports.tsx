@@ -5,12 +5,12 @@ import { useNav } from '../App';
 import { useBook } from '../lib/store';
 import type { Category } from '../lib/types';
 import { addMonths, clean, inr, monShort, monthRange, newId, today, ymOf } from '../lib/format';
-import { catKey, catName, isSpend, monthSum, spendBy } from '../lib/ledger';
+import { catKey, catName, isSpend, monthSum, ours, spendBy } from '../lib/ledger';
 import { Field, FlowChart, Icon, Modal, Money } from '../ui';
 import { csv, save, txnCsv } from './Entries';
 
 export function Reports() {
-  const { book, txns } = useBook(); const { go } = useNav(); const now = ymOf(today());
+  const { book, txns: every } = useBook(), txns = ours(book, every); const { go } = useNav(); const now = ymOf(today());
   const fyOf = (m: string) => +m.slice(0, 4) - (+m.slice(5) < 4 ? 1 : 0); const [fy, setFy] = useState(fyOf(now));
   const months = Array.from({ length: 12 }, (_, i) => addMonths(`${fy}-04`, i)), sums = months.map(m => monthSum(txns, m, book)), yr = txns.filter(t => ymOf(t.date) >= months[0] && ymOf(t.date) <= months[11]);
   const name = (id: string) => catName(book, id);
