@@ -1,0 +1,26 @@
+name: Share prices
+# NSE and BSE put out the day's file in the evening. Later runs catch a late file.
+on:
+  schedule:
+    - cron: '45 13 * * 1-6'   # 7:15 PM in India
+    - cron: '15 16 * * 1-6'   # 9:45 PM
+    - cron: '30 2 * * 2-6'    # 8:00 AM next morning
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/prices.py, .github/workflows/prices.yml]
+permissions:
+  contents: write
+concurrency: prices
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir out && python3 scripts/prices.py out/prices.json
+      # One commit on its own branch, replaced each time, so the repository does not grow.
+      - run: |
+          cd out && git init -q -b prices && git add prices.json
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Closing prices"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" prices

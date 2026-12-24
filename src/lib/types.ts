@@ -15,9 +15,14 @@ export interface Account {
   closed?: boolean; order: number;
 }
 /** Units and cost already held when listed. Later buying and selling comes from entries that carry a lot. */
-export interface Fund { id: string; code: number; name: string; units: number; cost: number; px: { nav: number; date: string } }
+/** A mutual fund has its AMFI code, a share its ISIN. */
+export interface Fund { id: string; code?: number; isin?: string; name: string; units: number; cost: number; px: { nav: number; date: string } }
 /** Which fund an entry bought or sold. A fund that no longer exists means it is already in the listed units. */
-export interface Lot { acc: string; fund: string; units: number }
+export interface Lot {
+  acc: string; fund: string; units: number;
+  est?: boolean;                       // units guessed from the last NAV, to be set right once the day's NAV is out
+  px?: { nav: number; date: string };  // the NAV the app worked the units out from; missing when you typed them
+}
 export interface Category { id: string; name: string; kind: 'EXPENSE' | 'INCOME'; hidden?: boolean }
 export interface Txn {
   id: string; type: TxnType; date: string; amount: number;

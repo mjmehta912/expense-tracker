@@ -13,14 +13,16 @@ export function describe(t: Txn, book: Book) {
   const title = t.payee || (t.type === 'TRANSFER' ? (kind === 'CARD' ? 'CARD BILL PAID' : kind === 'INVEST' ? 'INVESTED' : 'TRANSFER') : t.type === 'EMI' ? n(t.to) : t.type === 'ADJUST' ? t.note ?? 'CORRECTION' : book.categories[t.cat ?? '']?.name ?? LABEL[t.type]);
   const cat = t.type === 'EMI' ? 'LOAN EMI' : book.categories[t.cat ?? '']?.name;
   const path = t.from && t.to ? `${n(t.from)} → ${n(t.to)}` : n(t.from ?? t.to);
-  return { title, cat, path };
+  const f = t.lot && book.accounts[t.lot.acc]?.funds?.[t.lot.fund];
+  const lot = f && `${t.lot!.units} ${f.isin ? (t.lot!.units === 1 ? 'SHARE' : 'SHARES') : 'UNITS'}${t.lot!.est ? ' (ESTIMATE)' : ''} OF ${f.name}`;
+  return { title, cat, path, lot };
 }
 export function TxnRow({ t, dated, acc, bal }: { t: Txn; dated?: boolean; acc?: string; bal?: number }) {
   const { book } = useBook(); const { edit } = useNav(); const d = describe(t, book);
   const v = acc ? delta(t, acc) : isSpend(t) ? -t.amount : t.amount, neutral = !acc && t.type === 'TRANSFER';
   return <li><button className="line" onClick={() => edit(t)}>
     {dated && <time>{dayMon(t.date)}</time>}
-    <div className="grow"><b>{d.title}</b><small>{[d.cat !== d.title && d.cat, d.path, t.who !== 'BOTH' && whoName(book, t.who), t.note !== d.title && t.note].filter(Boolean).join(' · ')}</small></div>
+    <div className="grow"><b>{d.title}</b><small>{[d.cat !== d.title && d.cat, d.path, d.lot, t.who !== 'BOTH' && whoName(book, t.who), t.note !== d.title && t.note].filter(Boolean).join(' · ')}</small></div>
     <span className="right"><Money p={v} sign={!neutral} />{bal !== undefined && <small className="num">{inr(bal)}</small>}</span>
   </button></li>;
 }

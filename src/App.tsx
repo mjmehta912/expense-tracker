@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from './lib/store';
-import { refreshPrices } from './lib/nav';
+import { refreshPrices, settleUnits } from './lib/nav';
 import type { Txn } from './lib/types';
 import { Icon } from './ui';
 import { AccountForm, EntryForm, type Draft } from './forms';
@@ -29,6 +29,7 @@ export function App() {
     const f = () => { const { book, put } = store.current; if (book && navigator.onLine && !document.hidden) refreshPrices(book, put).catch(() => {}); };
     f(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
   }, [s.ready]);
+  useEffect(() => { if (s.ready && navigator.onLine) settleUnits(() => store.current); }, [s.ready, s.book, s.txns]);
   const nav = useMemo<Nav>(() => ({
     go: h => { location.hash = h; }, q: new URLSearchParams(hash.split('?')[1] ?? ''),
     add: (draft = {}) => setForm({ draft }), edit: t => setForm({ draft: t, old: t }),

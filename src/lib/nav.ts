@@ -1,6 +1,6 @@
-import type { Book } from './types';
-import { fundsOf } from './ledger';
-import { today } from './format';
+import type { Book, Txn } from './types';
+import { fundsOf, unitsFor } from './ledger';
+import { addDays, today } from './format';
 
 /** Daily mutual fund prices from mfapi.in, which republishes the AMFI list. Only the fund code is sent. */
 const API = 'https://api.mfapi.in/mf/';
@@ -29,10 +29,55 @@ export async function latestNav(code: number): Promise<Price> {
 export async function refreshPrices(book: Book, put: (path: string[], v: unknown) => void, force = false) {
   const all = Object.values(book.accounts).filter(a => !a.closed).flatMap(a => fundsOf(a).map(f => ({ a, f }))).filter(x => force || x.f.px.date < today());
   if (!all.length || (!force && Date.now() - Number(localStorage.getItem('navAt') ?? 0) < 3 * 36e5)) return { failed: 0 };
-  const codes = [...new Set(all.map(x => x.f.code))];
-  const got = await Promise.allSettled(codes.map(latestNav));
-  got.forEach((g, i) => { if (g.status === 'fulfilled') for (const { a, f } of all) if (f.code === codes[i] && (g.value.date > f.px.date || (g.value.date === f.px.date && g.value.nav !== f.px.nav))) put(['accounts', a.id, 'funds', f.id, 'px'], g.value); });
+  const newer = (match: (f: (typeof all)[number]['f']) => boolean, p: Price) => { for (const { a, f } of all) if (match(f) && (p.date > f.px.date || (p.date === f.px.date && p.nav !== f.px.nav))) put(['accounts', a.id, 'funds', f.id, 'px'], p); };
+  const codes = [...new Set(all.flatMap(x => x.f.code ?? []))], shares = new Set(all.flatMap(x => x.f.isin ?? []));
+  const got = await Promise.allSettled([
+    ...codes.map(async c => { const p = await latestNav(c); newer(f => f.code === c, p); }),
+    ...(shares.size ? [shareList(true).then(l => { for (const s of l) if (shares.has(s.isin)) newer(f => f.isin === s.isin, s.px); })] : []),
+  ]);
   const failed = got.filter(g => g.status === 'rejected').length;
   if (!failed) localStorage.setItem('navAt', String(Date.now()));
   return { failed };
+}
+
+/** Closing prices of every NSE and BSE share, put out each evening by .github/workflows/prices.yml. The whole list is read, so it never shows what you own. */
+const SHARES = 'https://raw.githubusercontent.com/mjmehta912/expense-tracker/prices/prices.json';
+export interface Share { isin: string; symbol: string; name: string; px: Price }
+let shares: Promise<Share[]> | undefined;
+export function readShares(d: { date?: string; rows?: unknown }): Share[] {
+  const day = /^\d{4}-\d\d-\d\d$/;
+  if (!day.test(d?.date ?? '') || !Array.isArray(d.rows)) throw new Error('PRICE LIST');
+  return d.rows.filter(r => Array.isArray(r) && typeof r[0] === 'string' && r[3] > 0).map(r => ({ isin: r[0], symbol: String(r[1]), name: String(r[2]), px: { nav: r[3], date: day.test(r[4]) ? r[4] : d.date! } }));
+}
+export function shareList(fresh = false) {
+  if (!shares || fresh) {
+    const p = shares = fetch(SHARES, { signal: AbortSignal.timeout(20000), referrerPolicy: 'no-referrer' }).then(r => { if (!r.ok) throw new Error('PRICE LIST'); return r.json(); }).then(readShares);
+    p.catch(() => { if (shares === p) shares = undefined; });
+  }
+  return shares;
+}
+/** Every word must appear. The exact symbol comes first, then symbols that start with it, then names. */
+export function findShares(all: Share[], q: string) {
+  const s = q.trim().toUpperCase(), words = s.split(/\s+/), rank = (x: Share) => (x.symbol === s ? 0 : x.symbol.startsWith(s) ? 1 : x.name.startsWith(s) ? 2 : 3);
+  return all.filter(x => words.every(w => x.symbol.includes(w) || x.name.includes(w))).sort((a, b) => rank(a) - rank(b) || a.symbol.localeCompare(b.symbol));
+}
+
+/** The NAV that applies to money sent on a day: that day's, or the next one published. History comes newest first. */
+export function navFor(day: string, history: Price[]) { return history.filter(p => p.date >= day).sort((a, b) => a.date.localeCompare(b.date))[0]; }
+const tried = new Set<string>();
+/** Sets guessed units right once the NAV for the entry's day is out. Units you typed are never touched. */
+export async function settleUnits(now: () => { book: Book | null; txns: Txn[]; saveTxn: (t: Txn, old?: Txn) => void }) {
+  const fundOf = (t: Txn) => (t.lot?.est ? now().book?.accounts[t.lot.acc]?.funds?.[t.lot.fund] : undefined);
+  await Promise.all(now().txns.map(async t => {
+    const f = fundOf(t); if (!f?.code || !(f.px?.date >= t.date)) return;
+    const key = [t.id, t.date, f.code, f.px.date].join(); if (tried.has(key)) return; tried.add(key);
+    try {
+      const d = await get(`${f.code}?startDate=${t.date}&endDate=${addDays(t.date, 12)}`);
+      const px = navFor(t.date, (Array.isArray(d?.data) ? d.data : []).flatMap((x: Parameters<typeof readNav>[0]) => readNav(x) ?? []));
+      // The entry may have been changed, here or on the other phone, while the price was on its way.
+      const live = now().txns.find(x => x.id === t.id);
+      if (!px || !live?.lot?.est || live.date !== t.date || live.lot.fund !== t.lot!.fund) return;
+      now().saveTxn({ ...live, lot: { acc: live.lot.acc, fund: live.lot.fund, units: unitsFor(live.amount, px.nav, live.to === live.lot.acc), px } }, live);
+    } catch { tried.delete(key); }
+  }));
 }

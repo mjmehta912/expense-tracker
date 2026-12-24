@@ -18,7 +18,7 @@ export function Accounts() {
     const b = balance(a, txns, now);
     if (a.kind === 'CARD') { const s = cardState(a, txns, now); return { b: s.owed, tag: 'OWED', note: s.billed > 0 ? `BILL ${inr(s.billed)} DUE ${dayMon(s.due)}` : 'NO BILL DUE', late: s.billed > 0 && s.due < now, more: `NEW SPENDS ${inr(s.unbilled)}${s.left !== undefined ? ` · ${inr(s.left, false)} LIMIT LEFT` : ''}`, s }; }
     if (a.kind === 'LOAN') { const e = emisLeft(a.id, book, txns); return { b: -b, tag: 'OWED', note: [e && (e.left ? `${e.left} ${e.left === 1 ? 'EMI' : 'EMIS'} LEFT, LAST IN ${showMonth(e.end)}` : 'ALL EMIS PAID'), `${a.rate ?? 0}% INTEREST`].filter(Boolean).join(' · '), more: a.opening < 0 ? `${Math.max(0, Math.round((1 - b / a.opening) * 100))}% REPAID` : '' }; }
-    if (a.kind === 'INVEST') { const c = invested(a, txns, now), g = b - c, fs = fundsOf(a); return { b, tag: 'VALUE', note: `INVESTED ${inr(c, false)}${fs.length ? ` · ${fs.length} ${fs.length === 1 ? 'FUND' : 'FUNDS'}` : ''}`, more: `${g < 0 ? 'LOSS' : 'GAIN'} ${inr(Math.abs(g), false)}${c > 0 ? ` (${((g / c) * 100).toFixed(1)}%)` : ''}` }; }
+    if (a.kind === 'INVEST') { const c = invested(a, txns, now), g = b - c, fs = fundsOf(a); return { b, tag: 'VALUE', note: `INVESTED ${inr(c, false)}${fs.length ? ` · ${fs.length} ${a.sub === 'STOCKS' ? 'SHARE' : 'FUND'}${fs.length === 1 ? '' : 'S'}` : ''}`, more: `${g < 0 ? 'LOSS' : 'GAIN'} ${inr(Math.abs(g), false)}${c > 0 ? ` (${((g / c) * 100).toFixed(1)}%)` : ''}` }; }
     return { b, tag: 'BALANCE', note: b < 0 ? 'BELOW ZERO: CHECK FOR A MISSING ENTRY' : '', late: b < 0, more: '' };
   };
   if (sel) {
@@ -32,7 +32,7 @@ export function Accounts() {
           {sel.kind === 'CARD' && f.b > 0 && <button className="btn primary" onClick={() => add({ type: 'TRANSFER', to: sel.id, amount: f.s!.billed || f.b, who: sel.owner })}>PAY CARD BILL</button>}
           {sel.kind === 'INVEST' && <button className="btn primary" onClick={() => add({ type: 'TRANSFER', to: sel.id, who: sel.owner })}>INVEST MORE</button>}
           {sel.kind === 'LOAN' && <button className="btn primary" onClick={() => add({ type: 'EMI', to: sel.id, who: sel.owner })}>PAY EMI</button>}</section>
-        {(sel.sub === 'MUTUAL FUND' || listed) && <FundPanel acc={sel} />}
+        {(sel.sub === 'MUTUAL FUND' || sel.sub === 'STOCKS' || listed) && <FundPanel acc={sel} />}
         <section className="panel"><h2>STATEMENT</h2><ul className="lines">{rows.slice(0, cap).map(({ t, bal }) => <TxnRow key={t.id} t={t} dated acc={sel.id} bal={bal} />)}
           {rows.length <= cap && !listed && <li className="line"><time>{sel.openingDate ? dayMon(sel.openingDate) : ''}</time><div className="grow"><b>STARTING BALANCE</b></div><Money p={sel.opening} /></li>}</ul>{rows.length > cap && <button className="btn" onClick={() => setCap(cap + 200)}>SHOW MORE</button>}</section>
         {modals}

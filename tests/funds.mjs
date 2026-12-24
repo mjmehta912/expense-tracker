@@ -20,7 +20,7 @@ try {
   ok(await until('₹60,050'), 'fund list replaces the total: ' + await top());
   nav = '110.00000'; date = '22-12-2026'; await click(a, 'UPDATE PRICES'); ok(await until('₹66,055'), 'a new NAV moves the value: ' + await top());
   down = true; await click(a, 'UPDATE PRICES'); ok(await has(a, 'LAST KNOWN PRICES ARE KEPT') && await until('₹66,055'), 'price service down keeps the value'); down = false; errors.splice(0, errors.length, ...errors.filter(e => !e.includes('503')));
-  await click(a, 'INVEST MORE'); await a.waitForSelector('dialog'); await fill(a, 'AMOUNT', '11000'); await fill(a, 'FROM', 'MY BANK'); await fill(a, 'FUND', 'TEST FLEXI CAP FUND - DIRECT'); ok(await has(a, 'ABOUT 100 AT THE LAST NAV'), 'units worked out from the amount'); await shot(a, '15-sip'); await save(a, 'SAVE');
+  await click(a, 'INVEST MORE'); await a.waitForSelector('dialog'); await fill(a, 'AMOUNT', '11000'); await fill(a, 'FROM', 'MY BANK'); await fill(a, 'FUND', 'TEST FLEXI CAP FUND - DIRECT'); ok(await has(a, 'ABOUT 99.995 FOR NOW'), 'units worked out from the amount, less stamp duty'); await fill(a, 'UNITS BOUGHT', '100'); await shot(a, '15-sip'); await save(a, 'SAVE');
   ok(await until('₹77,055') && await has(a, '600.5'), 'SIP adds units and value: ' + await top());
   await click(a, 'INVEST MORE'); await a.waitForSelector('dialog'); await fill(a, 'AMOUNT', '1000'); await fill(a, 'FROM', 'MY BANK'); await save(a, 'SAVE'); ok(await until('₹78,055') && await has(a, 'NOT LINKED TO A FUND YET'), 'money without a fund is still counted');
   await wide(a, 'funds desktop'); await shot(a, '16-funds');

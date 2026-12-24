@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { balance, cardState, detach, duesFor, flow, invested, emisLeft, fundState, monthSum, owedFor, splitEmi, totals } from '../src/lib/ledger';
+import { balance, cardState, detach, duesFor, flow, invested, emisLeft, fundState, monthSum, owedFor, splitEmi, totals, unitsFor } from '../src/lib/ledger';
 import { addMonths, clean, dayIn, inr, toPaise } from '../src/lib/format';
-import { readNav } from '../src/lib/nav';
+import { findShares, navFor, readNav, readShares } from '../src/lib/nav';
 import type { Account, Book, Txn } from '../src/lib/types';
 
 const acc = (id: string, kind: Account['kind'], opening: number, x: Partial<Account> = {}): Account =>
@@ -128,4 +128,15 @@ test('deleting the bank account keeps the units its SIP bought', () => {
 test('a price reply is checked before it is used', () => {
   expect(readNav({ date: '22-12-2026', nav: '96.23680' })).toEqual({ nav: 96.2368, date: '2026-12-22' });
   for (const x of [undefined, {}, { date: '22-12-2026', nav: 'N.A.' }, { date: '22-12-2026', nav: '0' }, { date: '2026-12-22', nav: '5' }]) expect(readNav(x)).toBeNull();
+});
+test('SIP units use the NAV of the day the money went, or the next one published', () => {
+  const h = [{ date: '2026-12-21', nav: 96.4192 }, { date: '2026-12-18', nav: 96.5337 }, { date: '2026-12-17', nav: 96.4442 }];
+  expect(navFor('2026-12-18', h)!.nav).toBe(96.5337); expect(navFor('2026-12-19', h)!.date).toBe('2026-12-21'); expect(navFor('2026-12-22', h)).toBeUndefined();
+  expect(unitsFor(500000, 96.5337, true)).toBe(51.793); expect(unitsFor(-500000, 100, false)).toBe(50);
+});
+test('share list: checked, and the exact symbol is found first', () => {
+  const l = readShares({ date: '2026-12-23', rows: [['I1', 'TATAPOWER', 'TATA POWER CO LTD', 400], ['I2', 'TATA', 'SOMETHING', 5, '2026-12-20'], ['I3', 'BAD', 'NO PRICE', 0], 'junk'] });
+  expect(l.map(x => x.px.date)).toEqual(['2026-12-23', '2026-12-20']);
+  expect(findShares(l, 'tata').map(x => x.symbol)).toEqual(['TATA', 'TATAPOWER']); expect(findShares(l, 'power tata')).toHaveLength(1);
+  expect(() => readShares({})).toThrow();
 });

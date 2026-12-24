@@ -26,9 +26,11 @@ export function invested(a: Account, txns: Txn[], upto = '9999-12-31'): number {
   return c;
 }
 
-export const fundsOf = (a: Account): Fund[] => (a.kind === 'INVEST' ? Object.values(a.funds ?? {}).filter(f => f.code && f.px?.nav > 0) : []).sort((x, y) => x.name.localeCompare(y.name));
+export const fundsOf = (a: Account): Fund[] => (a.kind === 'INVEST' ? Object.values(a.funds ?? {}).filter(f => (f.code || f.isin) && f.px?.nav > 0) : []).sort((x, y) => x.name.localeCompare(y.name));
 /** "1,152.347" -> units. Null when it is not a number. */
 export const toUnits = (s: string) => { const v = s.replace(/[,\s]/g, ''); return /^(\d+(\.\d{0,4})?|\.\d{1,4})$/.test(v) ? parseFloat(v) : null; };
+/** Units a fund house gives for an amount. Buying loses 0.005% to stamp duty. */
+export const unitsFor = (paise: number, nav: number, buy: boolean) => Math.round((Math.abs(paise) / 100 / (buy ? 1.00005 : 1) / nav) * 1e3) / 1e3;
 const u4 = (n: number) => Math.round(n * 1e4) / 1e4;
 /**
  * An account that lists its funds. Money moved in before the list was made is already inside the units typed;
