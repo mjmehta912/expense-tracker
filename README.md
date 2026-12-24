@@ -21,6 +21,7 @@ A shared household account book for two people: bank accounts, credit cards, inv
 - A STOCKS account lists shares the same way. `.github/workflows/prices.yml` puts the closing price of every NSE and BSE share on the `prices` branch each evening; the app reads the whole list, so it never shows which shares you own.
 - An account can belong to FAMILY (DAD, MOM). It is tracked and shown under INVESTMENTS, but left out of net worth, income, spending and limits. Its investments can be bought and sold without a bank account.
 - Selling part of a holding takes out cost at the average price; the rest is booked profit or loss.
+- A bank account can have a minimum balance. USABLE is the balance less that; net worth still counts the full balance.
 - Text is saved in capitals. Amounts are saved as whole paise.
 
 ## Commands

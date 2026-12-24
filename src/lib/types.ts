@@ -10,6 +10,7 @@ export interface Account {
   sub?: string;                        // INVEST: STOCKS, MUTUAL FUND, OTHER INVESTMENT
   cost?: number;                       // INVEST: amount put in up to the opening date
   funds?: Record<string, Fund>; fundsAt?: number;     // INVEST: when any fund is listed, the list is the value
+  min?: number;                        // BANK: balance the bank asks you to keep
   limit?: number; stmtDay?: number; dueDay?: number;   // CARD
   rate?: number;                       // LOAN: yearly interest %
   family?: string;                     // DAD, MOM: tracked, but outside our net worth, income and spending

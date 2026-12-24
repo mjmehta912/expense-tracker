@@ -3,7 +3,7 @@ import { useNav } from '../App';
 import { accWho, useBook } from '../lib/store';
 import type { Account } from '../lib/types';
 import { dayMon, inr, showMonth, today } from '../lib/format';
-import { balance, cardState, delta, emisLeft, fundsOf, held } from '../lib/ledger';
+import { balance, cardState, delta, emisLeft, fundsOf, held, usable } from '../lib/ledger';
 import { AccountForm, ActualForm, typeLabel } from '../forms';
 import { Icon, KIND_NAME, Meter, Money, sortAcc } from '../ui';
 import { FundPanel } from '../funds';
@@ -19,6 +19,7 @@ export function Accounts() {
     if (a.kind === 'CARD') { const s = cardState(a, txns, now); return { b: s.owed, tag: 'OWED', note: s.billed > 0 ? `BILL ${inr(s.billed)} DUE ${dayMon(s.due)}` : 'NO BILL DUE', late: s.billed > 0 && s.due < now, more: `NEW SPENDS ${inr(s.unbilled)}${s.left !== undefined ? ` · ${inr(s.left, false)} LIMIT LEFT` : ''}`, s }; }
     if (a.kind === 'LOAN') { const e = emisLeft(a.id, book, txns); return { b: -b, tag: 'OWED', note: [e && (e.left ? `${e.left} ${e.left === 1 ? 'EMI' : 'EMIS'} LEFT, LAST IN ${showMonth(e.end)}` : 'ALL EMIS PAID'), `${a.rate ?? 0}% INTEREST`].filter(Boolean).join(' · '), more: a.opening < 0 ? `${Math.max(0, Math.round((1 - b / a.opening) * 100))}% REPAID` : '' }; }
     if (a.kind === 'INVEST') { const { cost: c, booked } = held(a, txns, now), g = b - c, fs = fundsOf(a); return { b, tag: 'VALUE', note: `INVESTED ${inr(c, false)}${fs.length ? ` · ${fs.length} ${a.sub === 'STOCKS' ? 'SHARE' : 'FUND'}${fs.length === 1 ? '' : 'S'}` : ''}`, more: `${g < 0 ? 'LOSS' : 'GAIN'} ${inr(Math.abs(g), false)}${c > 0 ? ` (${((g / c) * 100).toFixed(1)}%)` : ''}${booked ? ` · ${booked < 0 ? 'LOSS' : 'PROFIT'} BOOKED ${inr(Math.abs(booked), false)}` : ''}` }; }
+    if (a.kind === 'BANK' && a.min && b >= 0) { const u = usable(a, txns, now); return { b, tag: 'BALANCE', note: u < 0 ? `${inr(-u)} BELOW THE MINIMUM BALANCE` : `USABLE ${inr(u)}`, late: u < 0, more: `MINIMUM BALANCE ${inr(a.min)}` }; }
     return { b, tag: 'BALANCE', note: b < 0 ? 'BELOW ZERO: CHECK FOR A MISSING ENTRY' : '', late: b < 0, more: '' };
   };
   if (sel) {

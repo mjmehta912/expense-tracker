@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Account, Recurring, Txn, TxnType, Who } from './lib/types';
 import { accWho, useBook, whoName } from './lib/store';
 import { addMonths, clean, dayIn, inr, newId, showDate, showMonth, toInput, toPaise, today, ymOf } from './lib/format';
-import { balance, fundsOf, isOurs, owedFor, splitEmi, toUnits, unitsFor, type Due } from './lib/ledger';
+import { balance, fundsOf, isOurs, owedFor, splitEmi, toUnits, unitsFor, usable, type Due } from './lib/ledger';
 import { AccountSelect, Field, Modal, Seg } from './ui';
 
 const TYPES: [Exclude<TxnType, 'ADJUST'>, string][] = [['EXPENSE', 'OUTGOING'], ['INCOME', 'INCOMING'], ['TRANSFER', 'TRANSFER'], ['EMI', 'LOAN EMI']];
@@ -50,6 +50,9 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
   // Units the app worked out stay as they are until the amount, date or fund changes.
   const kept = old?.lot?.px && old.lot.fund === chosen && old.amount === amount && old.date === date ? old.lot : undefined;
   const about = picked && !share && amount ? kept?.units ?? unitsFor(amount, picked.px.nav, buys) : undefined;
+  // Only a reminder: the bank allows going under, usually for a fee.
+  const payer = from ? book.accounts[from] : undefined, room = payer?.kind === 'BANK' && payer.min ? usable(payer, txns.filter(t => t.id !== old?.id), today()) : undefined;
+  const roomHint = room === undefined ? undefined : amount && amount > room ? <span className="late">{`GOES ${inr(amount - room)} BELOW THE MINIMUM BALANCE`}</span> : `USABLE ${inr(Math.max(0, room))}`;
   const types = TYPES.filter(([t]) => t !== 'EMI' || type === 'EMI' || Object.values(book.accounts).some(a => a.kind === 'LOAN'));
 
   function pickType(t: TxnType) {
@@ -90,7 +93,7 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
       <form onSubmit={submit} className="form">
         {type !== 'ADJUST' && <Seg label="TYPE" value={type} options={types} onChange={pickType} />}
         <Field label="AMOUNT" wide><div className="bigamt"><b>₹</b><input ref={amountRef} autoFocus inputMode={type === 'ADJUST' ? 'text' : 'decimal'} value={amt} onChange={e => setAmt(e.target.value)} placeholder="0" required aria-label="AMOUNT" /></div></Field>
-        {type === 'EXPENSE' && <Field label="ACCOUNT"><AccountSelect book={book} value={from} onChange={setFrom} /></Field>}
+        {type === 'EXPENSE' && <Field label="ACCOUNT" hint={roomHint}><AccountSelect book={book} value={from} onChange={setFrom} /></Field>}
         {(type === 'INCOME' || type === 'ADJUST') && <Field label="ACCOUNT"><AccountSelect book={book} value={to} onChange={setTo} /></Field>}
         {(type === 'EXPENSE' || type === 'INCOME') && <>
           <Field label="DATE"><input type="date" required value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>
@@ -98,12 +101,12 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
           <Field label="CATEGORY" hint="PICK ONE OR TYPE YOUR OWN"><input list="cats" value={cat} onChange={e => setCat(e.target.value)} maxLength={40} placeholder={type === 'EXPENSE' ? 'FOOD' : 'SALARY'} /></Field>
         </>}
         {type === 'TRANSFER' && <>
-          <Field label="FROM"><AccountSelect book={book} value={from} onChange={setFrom} required={!alone(to)} empty={alone(to) ? 'NO BANK ACCOUNT' : undefined} /></Field>
+          <Field label="FROM" hint={roomHint}><AccountSelect book={book} value={from} onChange={setFrom} required={!alone(to)} empty={alone(to) ? 'NO BANK ACCOUNT' : undefined} /></Field>
           <Field label="TO" hint={to && { CARD: 'CREDIT CARD BILL PAYMENT', INVEST: 'MONEY INVESTED', LOAN: 'EXTRA LOAN REPAYMENT', BANK: '', CASH: '' }[book.accounts[to].kind]}><AccountSelect book={book} value={to} onChange={setTo} required={!alone(from)} empty={alone(from) ? 'NO BANK ACCOUNT' : undefined} /></Field>
           <p className="wide help">FOR CARD BILLS, INVESTING, CASH WITHDRAWALS AND MONEY BETWEEN YOUR ACCOUNTS. ONE ENTRY UPDATES BOTH, AND IT IS NOT COUNTED AS INCOME OR EXPENSE.</p>
         </>}
         {type === 'EMI' && <>
-          <Field label="PAID FROM"><AccountSelect book={book} value={from} onChange={setFrom} kinds={['BANK', 'CASH', 'CARD']} /></Field>
+          <Field label="PAID FROM" hint={roomHint}><AccountSelect book={book} value={from} onChange={setFrom} kinds={['BANK', 'CASH', 'CARD']} /></Field>
           <Field label="LOAN"><AccountSelect book={book} value={to} onChange={setTo} kinds={['LOAN']} empty="CHOOSE LOAN" /></Field>
           <Field label="PART THAT REDUCES THE LOAN" wide hint={auto && `INTEREST THIS MONTH IS ABOUT ${inr(auto.interest)}. LEAVE BLANK TO USE ${inr(auto.principal)}.`}><input inputMode="decimal" value={prin} onChange={e => setPrin(e.target.value)} placeholder={auto ? toInput(auto.principal) : 'WORKED OUT FOR YOU'} /></Field>
         </>}
@@ -137,7 +140,7 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
   const [a, setA] = useState<Partial<Account>>(acc ? { ...acc, sub: acc.kind === 'INVEST' ? acc.sub ?? 'OTHER INVESTMENT' : undefined } : { kind: 'BANK', owner: me, openingDate: '' });
   const now = acc ? balance(acc, txns, today()) : 0;
   const [open, setOpen] = useState(acc ? toInput(acc.kind === 'CARD' || acc.kind === 'LOAN' ? -acc.opening : acc.kind === 'INVEST' ? acc.cost ?? acc.opening : acc.opening) : '');
-  const [worth, setWorth] = useState(acc?.kind === 'INVEST' ? toInput(now) : ''); const [limit, setLimit] = useState(toInput(acc?.limit));
+  const [worth, setWorth] = useState(acc?.kind === 'INVEST' ? toInput(now) : ''); const [limit, setLimit] = useState(toInput(acc?.limit)); const [min, setMin] = useState(toInput(acc?.min));
   const [err, setErr] = useState(''); const [sure, setSure] = useState(false);
   const set = (p: Partial<Account>) => setA({ ...a, ...p });
   const [emi, setEmi] = useState(''); const [left, setLeft] = useState(''); const [next, setNext] = useState(''); const [pay, setPay] = useState<string>();
@@ -150,8 +153,8 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
   function submit(e: FormEvent) {
     e.preventDefault();
     if (plan && (emi || left || next) && !(worked && next)) return setErr('FILL IN THE EMI AMOUNT, EMIS LEFT AND NEXT EMI DATE, OR LEAVE ALL THREE BLANK.');
-    const o = a.kind === 'LOAN' && !open && worked ? worked : toPaise(open || '0'), l = limit ? toPaise(limit) : undefined, w = worth ? toPaise(worth) : undefined, k = a.kind!;
-    if (o === null || l === null || w === null) return setErr('ENTER AMOUNTS AS NUMBERS, LIKE 12500 OR 12500.50.');
+    const o = a.kind === 'LOAN' && !open && worked ? worked : toPaise(open || '0'), l = limit ? toPaise(limit) : undefined, m = min ? toPaise(min) : undefined, w = worth ? toPaise(worth) : undefined, k = a.kind!;
+    if (o === null || l === null || w === null || m === null || (m ?? 0) < 0) return setErr('ENTER AMOUNTS AS NUMBERS, LIKE 12500 OR 12500.50.');
     const name = clean(a.name ?? '');
     if (Object.values(book.accounts).some(x => x.id !== acc?.id && x.name === name)) return setErr('ANOTHER ACCOUNT ALREADY HAS THIS NAME.');
     const id = acc?.id ?? newId();
@@ -160,6 +163,7 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
     if (listed) { v.cost = acc.cost; v.opening = acc.opening; }
     else if (k === 'INVEST') { v.cost = o; if (acc?.kind === 'INVEST') v.opening = o + acc.opening - (acc.cost ?? acc.opening); }
     if (k === 'CARD') Object.assign(v, { limit: l, stmtDay: a.stmtDay ?? 1, dueDay: a.dueDay ?? 20 });
+    if (k === 'BANK') v.min = m || undefined;
     if (k === 'LOAN') v.rate = a.rate ?? 0;
     put(['accounts', id], v);
     if (plan && worked && next) {
@@ -183,6 +187,7 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
         <Field label="TYPE" wide={listed} hint={listed && 'FIXED WHILE IT HAS A LIST OF FUNDS OR SHARES. THE FIGURES ARE ON THE ACCOUNT PAGE.'}><select disabled={listed} value={T.label} onChange={e => { const t = ACC_TYPES.find(x => x.label === e.target.value)!; set({ kind: t.kind, sub: t.sub }); }}>{ACC_TYPES.map(t => <option key={t.label}>{t.label}</option>)}</select></Field>
         {a.kind !== 'LOAN' && !listed && <Field label={debt ? 'AMOUNT OWED NOW' : a.kind === 'INVEST' ? 'AMOUNT ALREADY INVESTED' : 'STARTING BALANCE'}><input inputMode="decimal" value={open} onChange={e => setOpen(e.target.value)} placeholder="0" /></Field>}
         {a.kind === 'INVEST' && !listed && <Field label="CURRENT VALUE" hint="WHAT IT IS WORTH TODAY. UPDATE IT WHENEVER YOU LIKE." wide><input inputMode="decimal" value={worth} onChange={e => setWorth(e.target.value)} placeholder="SAME AS INVESTED" /></Field>}
+        {a.kind === 'BANK' && <Field label="MINIMUM BALANCE" wide hint="WHAT THE BANK ASKS YOU TO KEEP. THE REST SHOWS AS USABLE."><input inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} placeholder="OPTIONAL, LIKE 10000" /></Field>}
         {a.kind === 'CARD' && <>
           <Field label="CREDIT LIMIT" wide><input inputMode="decimal" value={limit} onChange={e => setLimit(e.target.value)} placeholder="OPTIONAL" /></Field>
           <Field label="STATEMENT DAY"><input type="number" min={1} max={31} placeholder="1" value={a.stmtDay ?? ''} onChange={e => set({ stmtDay: +e.target.value || undefined })} /></Field>

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { balance, cardState, detach, duesFor, flow, invested, emisLeft, baseCost, fundState, held, holdings, ours, monthSum, owedFor, splitEmi, totals, unitsFor } from '../src/lib/ledger';
+import { balance, cardState, detach, duesFor, flow, invested, emisLeft, baseCost, fundState, held, holdings, ours, monthSum, owedFor, splitEmi, totals, unitsFor, usable } from '../src/lib/ledger';
 import { addMonths, clean, dayIn, inr, toPaise } from '../src/lib/format';
 import { findShares, navFor, readNav, readShares } from '../src/lib/nav';
 import type { Account, Book, Txn } from '../src/lib/types';
@@ -152,4 +152,9 @@ test('family accounts are tracked but never counted as ours', () => {
   expect(balance(dad, t)).toBe(1210000); expect(holdings(dad, t, '2026-12-31')).toMatchObject([{ units: 110, cost: 1010000, value: 1210000, day: 110000 }]);
   expect(totals(b, t, '2026-12-31')).toEqual(totals(book, [t[3], t[4]], '2026-12-31'));
   expect(ours(b, t).map(x => x.amount)).toEqual([50, 1000]); expect(monthSum(ours(b, t), '2026-12', b)).toEqual({ income: 0, spent: 50, invested: 0 });
+});
+test('minimum balance lowers what is usable, never the net worth', () => {
+  const lo = { ...bank, min: 30000 }, hi = { ...acc('h', 'BANK', 5000), min: 10000 }, b = { ...book, accounts: { b: lo, h: hi, k: acc('k', 'CASH', 700) } };
+  expect([usable(lo, []), usable(hi, []), usable(bank, [])]).toEqual([70000, -5000, 100000]);
+  const t = totals(b, [], '2026-12-31'); expect([t.free, t.bank, t.net]).toEqual([70700, 105700, 105700]);
 });

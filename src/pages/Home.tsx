@@ -56,6 +56,7 @@ export function Home() {
       </section>
       <section className="worth">
         <a href="#accounts"><span>BANK + CASH</span><b className="num">{inr(tot.bank, false)}</b></a>
+        {list.some(a => a.min && !a.closed) && <a href="#accounts"><span>USABLE</span><b className="num">{inr(tot.free, false)}</b></a>}
         {(tot.put !== 0 || tot.invest !== 0) && <><a href="#accounts"><span>INVESTED</span><b className="num">{inr(tot.put, false)}</b></a>
           <a href="#invest"><span>INVESTMENTS NOW</span><b className="num">{inr(tot.invest, false)}</b></a>
           <a href="#accounts"><span>{gain < 0 ? 'LOSS' : 'GAIN'}</span><b className={'num' + (gain > 0 ? ' in' : gain < 0 ? ' late' : '')}>{inr(Math.abs(gain), false)}{tot.put > 0 && ` (${pct(gain / tot.put)})`}</b></a></>}

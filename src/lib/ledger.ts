@@ -18,6 +18,9 @@ export function balance(a: Account, txns: Txn[], upto = '9999-12-31'): number {
   return b;
 }
 
+/** What can be spent from a bank or cash account without going under its minimum. Negative when already under. */
+export const usable = (a: Account, txns: Txn[], upto?: string) => balance(a, txns, upto) - (a.kind === 'BANK' ? a.min ?? 0 : 0);
+
 /** Money put into an investment, less money taken out. Value updates are not money put in. */
 export function invested(a: Account, txns: Txn[], upto = '9999-12-31'): number {
   if (fundsOf(a).length) return fundState(a, txns, upto).put;
@@ -193,12 +196,12 @@ export function detach(id: string, txns: Txn[], book: Book, emiCat?: string): { 
 }
 
 export function totals(book: Book, txns: Txn[], now: string) {
-  const r = { bank: 0, cards: 0, invest: 0, put: 0, loans: 0, assets: 0, debts: 0, net: 0 };
+  const r = { bank: 0, free: 0, cards: 0, invest: 0, put: 0, loans: 0, assets: 0, debts: 0, net: 0 };
   for (const a of Object.values(book.accounts)) {
     if (a.family) continue;
     const b = balance(a, txns, now);
     if (a.kind === 'CARD') r.cards -= b; else if (a.kind === 'LOAN') r.loans -= b;
-    else if (a.kind === 'INVEST') { r.invest += b; r.put += held(a, txns, now).cost; } else r.bank += b;
+    else if (a.kind === 'INVEST') { r.invest += b; r.put += held(a, txns, now).cost; } else { r.bank += b; r.free += Math.max(0, usable(a, txns, now)); }
     r.net += b;
   }
   r.assets = r.bank + r.invest; r.debts = r.cards + r.loans;
