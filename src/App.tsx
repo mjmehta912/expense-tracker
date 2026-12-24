@@ -16,7 +16,7 @@ interface Nav { go: (hash: string) => void; q: URLSearchParams; add: (d?: Draft)
 const NavCtx = createContext<Nav>(null!);
 export const useNav = () => useContext(NavCtx);
 
-const PAGES = [['home', 'DASHBOARD', Home, 'home'], ['accounts', 'ACCOUNTS', Accounts, 'wallet'], ['entries', 'ENTRIES', Entries, 'list'], ['monthly', 'BILLS & SALARY', Monthly, 'bill'], ['invest', 'INVESTMENTS', Invest, 'trend'], ['targets', 'TARGETS', Targets, 'target'], ['reports', 'REPORTS', Reports, 'chart'], ['settings', 'SETTINGS', Settings, 'gear']] as const;
+const PAGES = [['home', 'DASHBOARD', Home, 'home'], ['accounts', 'ACCOUNTS', Accounts, 'wallet'], ['entries', 'ENTRIES', Entries, 'list'], ['monthly', 'BILLS & SALARY', Monthly, 'bill'], ['invest', 'INVESTMENTS', Invest, 'trend'], ['targets', 'LIMITS & GOALS', Targets, 'target'], ['reports', 'REPORTS', Reports, 'chart'], ['settings', 'SETTINGS', Settings, 'gear']] as const;
 
 export function App() {
   const s = useStore();
@@ -52,7 +52,7 @@ export function App() {
           <button className="btn add" onClick={() => nav.add()}><Icon n="plus" />NEW ENTRY</button>
           {PAGES.map(p => link(p))}
         </nav>
-        <main><div className="more">{PAGES.slice(4).map(p => <a key={p[0]} className="btn small" href={'#' + p[0]} aria-current={p === page ? 'page' : undefined}>{p[1]}</a>)}</div><Page /></main>
+        <main><div className="more">{PAGES.slice(4).map(p => <a key={p[0]} className="btn small" href={'#' + p[0]} aria-current={p === page ? 'page' : undefined}>{p[0] === 'targets' ? 'LIMITS' : p[1]}</a>)}</div><Page /></main>
         <nav className="tabs" aria-label="MAIN">
           {link(PAGES[0], 'HOME')}{link(PAGES[1])}
           <button className="fab" aria-label="NEW ENTRY" onClick={() => nav.add()}><Icon n="plus" /></button>

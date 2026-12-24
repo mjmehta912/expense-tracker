@@ -23,11 +23,11 @@ export function Monthly() {
 function BudgetForm({ id, onClose }: { id: string; onClose: () => void }) {
   const { book, txns: every, put, say } = useBook(), txns = ours(book, every); const [cat, setCat] = useState(id); const [v, setV] = useState(toInput(book.budgets[id])); const [err, setErr] = useState('');
   const m = ymOf(today()), past = [1, 2, 3].map(n => txns.filter(t => ymOf(t.date) === addMonths(m, -n) && (cat === 'ALL' || t.cat === cat))).map(l => spendBy(l, () => 'x')[0]?.[1] ?? 0).filter(x => x > 0);
-  return <Modal title="MONTHLY SPENDING TARGET" onClose={onClose}><form className="form" onSubmit={e => { e.preventDefault(); const p = toPaise(v); if (!p || p <= 0) return setErr('ENTER AN AMOUNT MORE THAN ZERO.'); put(['budgets', cat], p); say('TARGET SAVED'); onClose(); }}>
+  return <Modal title="MONTHLY SPENDING LIMIT" onClose={onClose}><form className="form" onSubmit={e => { e.preventDefault(); const p = toPaise(v); if (!p || p <= 0) return setErr('ENTER AN AMOUNT MORE THAN ZERO.'); put(['budgets', cat], p); say('LIMIT SAVED'); onClose(); }}>
     <Field label="FOR" wide><select required disabled={!!id} value={cat} onChange={e => setCat(e.target.value)}><option value="">CHOOSE</option><option value="ALL">ALL SPENDING</option>{Object.values(book.categories).filter(c => c.kind === 'EXPENSE' && !c.hidden).sort((a, b) => a.name.localeCompare(b.name)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
     <Field label="SPEND NO MORE THAN" wide hint={past.length ? `YOU USUALLY SPEND ABOUT ${inr(Math.round(past.reduce((a, b) => a + b) / past.length / 100) * 100)} A MONTH` : undefined}><input required inputMode="decimal" value={v} onChange={e => setV(e.target.value)} /></Field>
     {err && <p className="err wide" role="alert">{err}</p>}
-    <div className="actions wide">{id && <button type="button" className="btn danger" onClick={() => { put(['budgets', id], undefined); onClose(); }}>REMOVE</button>}<button className="btn primary">SAVE TARGET</button></div></form></Modal>;
+    <div className="actions wide">{id && <button type="button" className="btn danger" onClick={() => { put(['budgets', id], undefined); onClose(); }}>REMOVE</button>}<button className="btn primary">SAVE LIMIT</button></div></form></Modal>;
 }
 function GoalForm({ goal, onClose }: { goal?: Goal; onClose: () => void }) {
   const { book, put, say } = useBook(); const [g, setG] = useState<Partial<Goal>>(goal ?? {}); const [t, setT] = useState(toInput(goal?.target)); const [s, setS] = useState(toInput(goal?.saved)); const [err, setErr] = useState('');
@@ -46,8 +46,8 @@ export function Targets() {
   const buds = Object.entries(book.budgets).map(([id, b]) => ({ id, b, name: id === 'ALL' ? 'ALL SPENDING' : book.categories[id]?.name ?? '?', v: id === 'ALL' ? total : by.get(id) ?? 0 })).sort((a, b) => (a.id === 'ALL' ? -1 : b.id === 'ALL' ? 1 : b.v / b.b - a.v / a.b));
   const goals = Object.values(book.goals);
   return <>
-    <header className="page-head"><h1>TARGETS</h1><MonthNav ym={ym} set={setYm} /></header>
-    <section className="panel"><div className="row"><h2>SPENDING TARGETS</h2><button className="btn small" onClick={() => setBud('')}><Icon n="plus" />ADD</button></div>
+    <header className="page-head"><h1>LIMITS & GOALS</h1><MonthNav ym={ym} set={setYm} /></header>
+    <section className="panel"><div className="row"><h2>SPENDING LIMITS</h2><button className="btn small" onClick={() => setBud('')}><Icon n="plus" />ADD</button></div>
       {buds.length === 0 && <p className="empty">SET A LIMIT FOR THE WHOLE MONTH OR FOR ONE CATEGORY, SUCH AS EATING OUT.</p>}
       <ul className="targets">{buds.map(x => <li key={x.id}><button onClick={() => setBud(x.id)}><b>{x.name}</b><span className="num">{inr(x.v, false)} OF {inr(x.b, false)}</span><Meter part={x.v} whole={x.b} label={`${x.name}: ${inr(x.v)} OF ${inr(x.b)}`} /><small className={x.v > x.b ? 'late' : ''}>{x.v > x.b ? `${inr(x.v - x.b, false)} OVER` : `${inr(x.b - x.v, false)} LEFT`}</small></button></li>)}</ul></section>
     <section className="panel"><div className="row"><h2>SAVING GOALS</h2><button className="btn small" onClick={() => setGoal({})}><Icon n="plus" />ADD</button></div>

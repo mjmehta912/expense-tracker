@@ -68,7 +68,7 @@ export function Home() {
           <dl className="sum"><div><dt>INCOME</dt><dd><Money p={c.income} dec={false} /></dd></div><div><dt>EXPENSES</dt><dd><Money p={c.spent} dec={false} /></dd></div>
             <div><dt>NET SAVINGS</dt><dd><Money p={net} dec={false} /></dd></div>
             <div className="last"><dt>SAVINGS RATE</dt><dd>{c.income > 0 ? pct(net / c.income) : '–'}</dd></div></dl>
-          {limit && <div className="limit"><p className="help">THIS MONTH {inr(month, false)} OF {inr(limit, false)} TARGET</p><Meter part={month} whole={limit} label="SPENT THIS MONTH AGAINST TARGET" /></div>}
+          {limit && <div className="limit"><p className="help">THIS MONTH {inr(month, false)} OF {inr(limit, false)} LIMIT</p><Meter part={month} whole={limit} label="SPENT THIS MONTH AGAINST LIMIT" /></div>}
           <p className="help">TRANSFERS BETWEEN YOUR ACCOUNTS ARE LEFT OUT.</p></section>
         <section className="panel"><h2>MONTH BY MONTH</h2><FlowChart data={chart} onPick={m => { const x = monthRange(m); go(`entries?from=${x.from}&to=${x.to}`); }} /></section>
         <section className="panel"><h2>WHERE THE MONEY WENT</h2>

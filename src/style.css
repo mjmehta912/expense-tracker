@@ -96,3 +96,4 @@ dialog{width:100vw;max-width:none;margin:auto 0 0;border-radius:14px 14px 0 0;ma
 .family{display:grid;gap:14px;border-top:2px solid var(--line);padding-top:18px}#held .field{min-width:210px}
 @media(max-width:900px){.worth .big b{font-size:20px;white-space:normal}}
 @media(max-width:640px){#held .stack tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}#held .stack th{grid-column:1/-1}#held .stack td{display:block;text-align:left;padding:0;white-space:normal}#held .stack td::before{display:block;font-size:12px}#held .stack td small{display:inline}#held .field{width:100%}}
+@media(max-width:480px){.more{gap:6px}.more .btn{padding:0 8px;font-size:12px;flex:1 0 auto}}
