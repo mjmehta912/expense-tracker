@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
+import { Bytes, collection, deleteDoc, doc, getDoc, getDocs, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 const as = (u: string) => env.authenticatedContext(u).firestore() as any;
@@ -28,6 +28,13 @@ test('only the couple can reach the book', async () => {
   await assertFails(setDoc(doc(as('thief'), H), { members: { thief: true } }, { merge: true }));
   await assertFails(setDoc(doc(as('thief'), 'invites', 'MYOWNCODE1234'), { hid: 'h1', expires: later() }));
   await assertFails(setDoc(doc(as('thief'), 'profiles/him'), { hid: 'x' }));
+});
+test('vehicle papers: only the couple, only small files, never changed', async () => {
+  const f = (u: string, id = 'f1') => doc(as(u), H, 'files', id), file = (n: number) => ({ car: 'v1', data: Bytes.fromUint8Array(new Uint8Array(n)) });
+  await assertSucceeds(setDoc(f('him'), file(900_000))); await assertSucceeds(getDoc(f('him')));
+  await assertFails(setDoc(f('him'), file(10))); await assertFails(setDoc(f('him', 'f2'), file(900_001))); await assertFails(setDoc(f('him', 'f2'), { car: 'v1', data: '<html>' })); await assertFails(setDoc(f('him', 'f2'), { ...file(5), x: 1 }));
+  await assertFails(getDoc(f('thief'))); await assertFails(setDoc(f('thief', 'f3'), file(5))); await assertFails(deleteDoc(f('thief'))); await assertFails(getDocs(collection(as('thief'), H, 'files'))); await assertFails(getDoc(doc(env.unauthenticatedContext().firestore() as any, H, 'files/f1')));
+  await assertSucceeds(deleteDoc(f('him')));
 });
 test('an invite works once, unexpired, for one person', async () => {
   await assertSucceeds(setDoc(doc(as('him'), 'invites', 'EXPIRED12345'), { hid: 'h1', expires: Timestamp.fromMillis(1) }));

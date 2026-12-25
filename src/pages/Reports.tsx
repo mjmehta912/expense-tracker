@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { signOut } from 'firebase/auth';
-import { auth } from '../lib/firebase';
+import { leave } from '../lib/firebase';
 import { useNav } from '../App';
 import { useBook } from '../lib/store';
 import type { Category } from '../lib/types';
@@ -57,7 +56,7 @@ export function Settings() {
       <section className="panel"><h2>YOUR DATA</h2><p className="help">{txns.length} ENTRIES IN THE BOOK.</p><div className="row start"><button className="btn" onClick={() => txnCsv(`ALL-ENTRIES-${today()}.csv`, txns, book)}>ALL ENTRIES FOR EXCEL</button><button className="btn" onClick={() => save(`BOOK-COPY-${today()}.json`, JSON.stringify({ book, txns }, null, 1), 'application/json')}>FULL COPY</button></div>
         <h2>LOOK</h2><Field label="THEME"><select value={theme} onChange={e => { const v = e.target.value; setTheme(v); if (v) { localStorage.setItem('theme', v); document.documentElement.dataset.theme = v; } else { localStorage.removeItem('theme'); delete document.documentElement.dataset.theme; } }}><option value="">SAME AS DEVICE</option><option value="light">LIGHT</option><option value="dark">DARK</option></select></Field>
         <PinSettings />
-        <h2>LOGIN</h2><p className="help raw">{user?.email}</p><button className="btn" onClick={() => signOut(auth)}>SIGN OUT</button></section>
+        <h2>LOGIN</h2><p className="help raw">{user?.email}</p><p className="help">SIGNING OUT ALSO ERASES THE COPY OF YOUR BOOK KEPT ON THIS DEVICE.</p><button className="btn" onClick={() => leave()}>SIGN OUT</button></section>
       <section className="panel span"><div className="row"><h2>CATEGORIES</h2><button className="btn small" onClick={() => setCat({})}><Icon n="plus" />ADD</button></div>
         {(['EXPENSE', 'INCOME'] as const).map(k => <div key={k}><h3>{k === 'EXPENSE' ? 'SPENDING' : 'MONEY IN'}</h3><div className="chips">{Object.values(book.categories).filter(c => c.kind === k).sort((a, b) => a.name.localeCompare(b.name)).map(c => <button key={c.id} className={c.hidden ? 'chip off' : 'chip'} onClick={() => setCat({ c })}>{c.name}{c.hidden ? ' (HIDDEN)' : ''}</button>)}</div></div>)}</section>
     </div>{cat && <CatForm {...cat} onClose={() => setCat(null)} />}

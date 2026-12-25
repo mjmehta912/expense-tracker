@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { EmailAuthProvider, reauthenticateWithCredential, signOut } from 'firebase/auth';
-import { auth } from './lib/firebase';
+import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth';
+import { isShared, leave, SHARED_IDLE, stillHere } from './lib/firebase';
 import { useStore } from './lib/store';
 import { hashPin, type Pin } from './lib/pin';
 import { Field, Modal } from './ui';
@@ -13,7 +13,7 @@ async function check(uid: string, pin: Pin, typed: string) {
   const key = 'pin-tries:' + uid, n = Number(localStorage.getItem(key)) + 1;
   localStorage.setItem(key, String(n));
   if (n <= TRIES && await hashPin(typed, pin.salt) === pin.hash) { localStorage.removeItem(key); return ''; }
-  if (n >= TRIES) { await signOut(auth); localStorage.removeItem(key); return 'SIGNED OUT'; }
+  if (n >= TRIES) { await leave(true); localStorage.removeItem(key); return 'SIGNED OUT'; }
   return `WRONG PIN. ${TRIES - n} ${TRIES - n === 1 ? 'TRY' : 'TRIES'} LEFT, THEN YOU ARE SIGNED OUT.`;
 }
 
@@ -29,7 +29,9 @@ export function Guard({ children }: { children: ReactNode }) {
     if (!user) return;
     const root = document.documentElement;
     let last = Date.now(), left = document.hidden ? last : 0;
-    const lock = () => flushSync(() => setUnlocked(false));
+    let going = false;
+    // A shared computer signs out by itself; elsewhere only the PIN comes up.
+    const lock = () => { flushSync(() => setUnlocked(false)); if (isShared() && !going && Date.now() - last >= SHARED_IDLE) { going = true; leave(true); } };
     const seen = () => {
       if (document.hidden) { left ||= Date.now(); if (pin) root.dataset.away = ''; return; }
       if (left && Date.now() - left >= AWAY) lock();
@@ -37,7 +39,7 @@ export function Guard({ children }: { children: ReactNode }) {
     };
     // Checked before the clock restarts, so waking a sleeping computer cannot skip the lock.
     const active = () => { if (Date.now() - last >= IDLE) lock(); last = Date.now(); };
-    const t = setInterval(() => { if (Date.now() - last >= IDLE) lock(); }, 5_000);
+    const t = setInterval(() => { if (Date.now() - last >= IDLE) lock(); else stillHere(last); }, 5_000);
     const evs = ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel', 'touchmove'];
     evs.forEach(e => addEventListener(e, active, { capture: true, passive: true }));
     document.addEventListener('visibilitychange', seen);
@@ -75,7 +77,7 @@ function LockScreen() {
           : <Field label="ENTER YOUR PIN"><PinInput value={v} onChange={type} disabled={busy} /></Field>}
         {msg && <p className="err" role="alert">{msg}</p>}
         {forgot && <button className="btn primary" disabled={busy}>UNLOCK AND REMOVE PIN</button>}
-        <div className="row"><button type="button" className="link" onClick={() => { setForgot(!forgot); setMsg(''); setPw(''); }}>{forgot ? 'USE PIN' : 'FORGOT PIN'}</button><button type="button" className="link" onClick={() => signOut(auth)}>SIGN OUT</button></div>
+        <div className="row"><button type="button" className="link" onClick={() => { setForgot(!forgot); setMsg(''); setPw(''); }}>{forgot ? 'USE PIN' : 'FORGOT PIN'}</button><button type="button" className="link" onClick={() => leave(true)}>SIGN OUT</button></div>
       </form>
     </dialog>
   );

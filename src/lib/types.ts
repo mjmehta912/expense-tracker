@@ -33,9 +33,20 @@ export interface Txn {
   from?: string; to?: string; cat?: string; payee?: string; note?: string; who: For;
   principal?: number;                  // EMI: part that reduces the loan
   lot?: Lot;
+  car?: string;                        // vehicle it was spent on
   rec?: string; recMonth?: string;     // which bill, and which month of it, this settles
   by: string; at: number;
 }
+export type Paper = 'INSURANCE' | 'PUC' | 'FITNESS' | 'TAX';
+export interface Vehicle {
+  id: string; name: string; plate?: string; kind: string; fuel?: string; owner: string; bought?: string; km?: number;
+  due?: Partial<Record<Paper, string>>;                // last valid day
+  services?: Record<string, Service>; files?: Record<string, FileInfo>;
+  sold?: boolean; order: number;
+}
+export interface Service { id: string; date: string; work: string; km?: number; next?: string; nextKm?: number; txn?: string }
+/** The file itself is a document of its own, read only when opened. */
+export interface FileInfo { id: string; name: string; kind: string; type: string; size: number; at: number }
 export interface Recurring {
   id: string; name: string; type: Exclude<TxnType, 'ADJUST'>; amount: number;
   day: number;                         // 0 = last day of the month
@@ -53,5 +64,5 @@ export interface Book {
   categories: Record<string, Category>;
   recurring: Record<string, Recurring>;
   budgets: Record<string, number>;     // category id, or ALL
-  goals: Record<string, Goal>;
+  garage: Record<string, Vehicle>; goals: Record<string, Goal>;
 }

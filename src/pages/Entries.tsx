@@ -22,7 +22,7 @@ export function TxnRow({ t, dated, acc, bal }: { t: Txn; dated?: boolean; acc?: 
   const v = acc ? delta(t, acc) : isSpend(t) ? -t.amount : t.amount, neutral = !acc && t.type === 'TRANSFER';
   return <li><button className="line" onClick={() => edit(t)}>
     {dated && <time>{dayMon(t.date)}</time>}
-    <div className="grow"><b>{d.title}</b><small>{[d.cat !== d.title && d.cat, d.path, d.lot, isOurs(book, t) && t.who !== 'BOTH' && whoName(book, t.who), t.note !== d.title && t.note].filter(Boolean).join(' · ')}</small></div>
+    <div className="grow"><b>{d.title}</b><small>{[d.cat !== d.title && d.cat, d.path, d.lot, isOurs(book, t) && t.who !== 'BOTH' && whoName(book, t.who), book.garage[t.car ?? '']?.name, t.note !== d.title && t.note].filter(Boolean).join(' · ')}</small></div>
     <span className="right"><Money p={v} sign={!neutral} />{bal !== undefined && <small className="num">{inr(bal)}</small>}</span>
   </button></li>;
 }
@@ -35,8 +35,8 @@ export function csv(name: string, rows: (string | number)[][]) {
 export function save(name: string, text: string, type: string) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-export const txnCsv = (name: string, list: Txn[], book: Book) => csv(name, [['DATE', 'TYPE', 'AMOUNT', 'CATEGORY', 'FROM ACCOUNT', 'TO ACCOUNT', 'PAYEE', 'WHOSE', 'NOTE'],
-  ...list.map(t => [t.date, LABEL[t.type], t.amount / 100, describe(t, book).cat ?? '', book.accounts[t.from ?? '']?.name ?? '', book.accounts[t.to ?? '']?.name ?? '', t.payee ?? '', whoName(book, t.who), t.note ?? ''])]);
+export const txnCsv = (name: string, list: Txn[], book: Book) => csv(name, [['DATE', 'TYPE', 'AMOUNT', 'CATEGORY', 'FROM ACCOUNT', 'TO ACCOUNT', 'PAYEE', 'WHOSE', 'NOTE', 'VEHICLE'],
+  ...list.map(t => [t.date, LABEL[t.type], t.amount / 100, describe(t, book).cat ?? '', book.accounts[t.from ?? '']?.name ?? '', book.accounts[t.to ?? '']?.name ?? '', t.payee ?? '', whoName(book, t.who), t.note ?? '', book.garage[t.car ?? '']?.name ?? ''])]);
 
 export function Entries() {
   const { book, txns: every } = useBook(); const { q, add } = useNav();
@@ -47,7 +47,7 @@ export function Entries() {
   // Family entries show only when you pick one of their accounts.
   const s = clean(text), txns = book.accounts[acc]?.family ? every : ours(book, every);
   const list = txns.filter(t => (!from || t.date >= from) && (!to || t.date <= to) && (!type || t.type === type) && (!acc || t.from === acc || t.to === acc) && (!cat || (cat === 'NONE' ? isSpend(t) && !catKey(t) : catKey(t) === cat)) && (!who || t.who === who)
-    && (!s || [t.payee, t.note, book.categories[t.cat ?? '']?.name, book.accounts[t.from ?? '']?.name, book.accounts[t.to ?? '']?.name, String(t.amount / 100)].some(x => x?.includes(s))));
+    && (!s || [t.payee, t.note, book.categories[t.cat ?? '']?.name, book.accounts[t.from ?? '']?.name, book.accounts[t.to ?? '']?.name, book.garage[t.car ?? '']?.name, String(t.amount / 100)].some(x => x?.includes(s))));
   const inn = list.reduce((a, t) => a + (t.type === 'INCOME' ? t.amount : 0), 0), out = list.reduce((a, t) => a + (isSpend(t) ? t.amount : 0), 0);
   const days = Object.entries(list.slice(0, cap).reduce<Record<string, Txn[]>>((o, t) => { (o[t.date] ??= []).push(t); return o; }, {}));
   const filtered = from || to || text || type || acc || cat || who;

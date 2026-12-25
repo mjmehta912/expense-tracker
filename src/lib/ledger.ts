@@ -190,7 +190,7 @@ export function detach(id: string, txns: Txn[], book: Book, emiCat?: string): { 
     const other = t.from === id ? t.to : t.from;
     if (!other || other === id || !book.accounts[other]) { gone.push(t); continue; }
     const base = { id: t.id, date: t.date, who: t.who, by: t.by, at: t.at, payee: t.payee };
-    if (t.type === 'EMI' && t.to === id) changed.push({ ...base, type: 'EXPENSE', amount: t.amount, from: other, cat: t.cat ?? emiCat, note: t.note, rec: t.rec, recMonth: t.recMonth });
+    if (t.type === 'EMI' && t.to === id) changed.push({ ...base, type: 'EXPENSE', amount: t.amount, from: other, cat: t.cat ?? emiCat, note: t.note, car: t.car, rec: t.rec, recMonth: t.recMonth });
     else changed.push({ ...base, type: 'ADJUST', amount: delta(t, other), to: other, lot: t.lot?.acc === other ? t.lot : undefined, note: `${t.from === id ? 'FROM' : 'TO'} ${name} (DELETED)` });
   }
   return { gone, changed };

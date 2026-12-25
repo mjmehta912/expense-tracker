@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNav } from '../App';
 import { accWho, useBook, whoName } from '../lib/store';
+import { alerts } from '../lib/garage';
 import type { For } from '../lib/types';
 import { addMonths, dayMon, daysBetween, fyRange, inr, monthRange, showDate, today, ymOf, type Range } from '../lib/format';
 import { balance, between, cardState, catKey, catName, flow, isOurs, monthSum, openDues, ours, spendBy, sum, totals, type Due } from '../lib/ledger';
@@ -45,6 +46,7 @@ export function Home() {
   const chart = Array.from({ length: 12 }, (_, i) => addMonths(ymOf(r.from), i)).map(k => ({ ym: k, ...monthSum(txns, k, book) }));
   const dues = openDues(now, book, every).filter(d => isOurs(book, d.r) && daysBetween(now, d.date) <= 15);
   const cards = list.filter(a => a.kind === 'CARD' && !a.closed).map(a => ({ a, s: cardState(a, txns, now) })).filter(x => x.s.billed > 0);
+  const garage = alerts(book, now);
   const limit = book.budgets.ALL, month = monthSum(txns, ymOf(now), book).spent;
   return (
     <>
@@ -79,6 +81,7 @@ export function Home() {
           {cards.length + dues.length === 0 ? <p className="empty">NOTHING DUE IN THE NEXT 15 DAYS. <a className="link" href="#monthly">ADD BILLS, EMIS AND SALARIES</a></p> : <ul className="lines">
             {cards.map(({ a, s }) => <li className="line" key={a.id}><time>{dayMon(s.due)}</time><div className="grow"><b>{a.name} BILL</b><small className={s.due < now ? 'late' : ''}>{s.due < now ? 'PAST DUE' : `STATEMENT ${dayMon(s.stmt)}`}</small></div><Money p={-s.billed} /><button className="btn small" onClick={() => add({ type: 'TRANSFER', to: a.id, amount: s.billed, who: a.owner })}>PAY</button></li>)}
             {dues.map(d => <DueRow key={d.r.id + d.ym} d={d} />)}</ul>}</section>
+        {garage.length > 0 && <section className="panel span"><h2>GARAGE</h2><ul className="lines">{garage.map(a => <li key={a.v.id + a.what}><a className="line" href={`#garage?id=${a.v.id}`}><div className="grow"><b>{a.v.name} · {a.what}</b><small className={a.late ? 'late' : ''}>{a.note}</small></div><Icon n="right" /></a></li>)}</ul></section>}
         <section className="panel span"><h2>OPENING & CLOSING BY ACCOUNT</h2><p className="help">{showDate(r.from)} TO {showDate(r.to)}</p>
           <div className="scroll" tabIndex={0}><table className="stack"><thead><tr><th scope="col">ACCOUNT</th>{['OPENING', 'INCOMING', 'OUTGOING', 'CLOSING', 'WORTH NOW'].map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
             <tbody>{flows.map(({ a, f, worth }) => <tr key={a.id}><th scope="row"><a href={`#accounts?id=${a.id}`}>{a.name}</a><small>{typeLabel(a)} · {accWho(book, a)}</small></th><td data-l="OPENING">{inr(f.opening, false)}</td><td data-l="INCOMING">{inr(f.incoming, false)}</td><td data-l="OUTGOING">{inr(f.outgoing, false)}</td><td data-l="CLOSING">{inr(f.closing, false)}</td><td data-l="WORTH NOW">{inr(worth, false)}</td></tr>)}

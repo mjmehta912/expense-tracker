@@ -77,6 +77,16 @@
       "collectionGroup": "book",
       "fieldPath": "recurring",
       "indexes": []
+    },
+    {
+      "collectionGroup": "files",
+      "fieldPath": "data",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "book",
+      "fieldPath": "garage",
+      "indexes": []
     }
   ]
 }

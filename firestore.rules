@@ -41,6 +41,14 @@ service cloud.firestore {
           && ym.matches('^[0-9]{4}-[0-9]{2}$')
           && request.resource.data.keys().hasOnly(['t']);
       }
+      // Photos and PDFs of vehicle papers: never changed, only added and deleted.
+      match /files/{id} {
+        allow read, delete: if isMember(hid);
+        allow create: if isMember(hid)
+          && request.resource.data.keys().hasOnly(['car', 'data'])
+          && request.resource.data.data is bytes
+          && request.resource.data.data.size() <= 900000;
+      }
     }
 
     function invite(code) { return get(/databases/$(database)/documents/invites/$(code)).data; }

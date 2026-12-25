@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { collection, deleteField, doc, FieldPath, getDoc, onSnapshot, serverTimestamp, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
-import { auth, db } from './firebase';
-import type { Account, Book, For, Txn } from './types';
+import { Bytes, collection, deleteField, doc, FieldPath, getDoc, onSnapshot, serverTimestamp, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
+import { auth, db, erase, openDb, sent } from './firebase';
+import type { Account, Book, FileInfo, For, Txn } from './types';
 import { ymOf } from './format';
 import { detach } from './ledger';
 import type { Pin } from './pin';
@@ -17,6 +17,7 @@ interface Store {
   toast: Toast | null; say: (text: string, undo?: () => void) => void;
   saveTxn: (t: Txn, old?: Txn) => void; removeTxn: (t: Txn) => void;
   dropAccount: (id: string) => void;
+  addFile: (car: string, f: FileInfo, data: Uint8Array) => void; readFile: (id: string) => Promise<Uint8Array>; dropFile: (car: string, id: string) => void; dropVehicle: (id: string) => void;
   put: (path: string[], value: unknown) => void;      // undefined deletes
   startBook: (b: Book) => Promise<void>; join: (code: string) => Promise<void>; invite: () => Promise<string>;
 }
@@ -43,11 +44,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
   const fail = useCallback((e: { code?: string }) =>
     say(e.code === 'permission-denied' ? 'NOT SAVED: YOU DO NOT HAVE ACCESS TO THIS BOOK' : 'NOT SAVED. CHECK YOUR CONNECTION AND TRY AGAIN'), [say]);
+  const save = useCallback((p: Promise<void>) => { sent(); p.catch(fail); }, [fail]);
   const loadFail = useCallback(() => say('COULD NOT LOAD YOUR BOOK. CHECK YOUR CONNECTION AND REOPEN THE APP'), [say]);
 
   // Typing the password unlocks; a login remembered from last time does not.
   const first = useRef(true);
-  useEffect(() => onAuthStateChanged(auth, u => { setUnlocked(!first.current && !!u); first.current = false; setPin(undefined); setUser(u); setHid(u ? undefined : null); setBook(null); setTxns([]); setGot(false); }), []);
+  useEffect(() => onAuthStateChanged(auth, u => {
+    // Signed out, here or in another tab: start clean, and the fresh page erases what this device kept.
+    if (!u && db) { setUser(undefined); location.reload(); return; }
+    if (u) openDb(); else erase().catch(() => {});
+    setUnlocked(!first.current && !!u); first.current = false; setPin(undefined); setUser(u); setHid(u ? undefined : null); setBook(null); setTxns([]); setGot(false);
+  }), []);
   useEffect(() => {
     if (!user) return;
     let live = true;
@@ -64,7 +71,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!user || !hid) return;
     const a = onSnapshot(doc(db, 'households', hid, 'book', 'main'), s => {
       const d = s.data();
-      if (d) setBook({ people: d.people, accounts: d.accounts ?? {}, categories: d.categories ?? {}, recurring: d.recurring ?? {}, budgets: d.budgets ?? {}, goals: d.goals ?? {} });
+      if (d) setBook({ people: d.people, accounts: d.accounts ?? {}, categories: d.categories ?? {}, recurring: d.recurring ?? {}, budgets: d.budgets ?? {}, goals: d.goals ?? {}, garage: d.garage ?? {} });
     }, loadFail);
     // One document per month keeps a year of entries at 12 reads, well inside the free plan.
     const b = onSnapshot(collection(db, 'households', hid, 'months'), s => {
@@ -81,16 +88,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const b = writeBatch(db);
       if (old && ymOf(old.date) !== ymOf(t.date)) b.set(month(old), nest(['t', old.id], deleteField()), { mergeFields: [new FieldPath('t', old.id)] });
       b.set(month(t), nest(['t', t.id], t), { mergeFields: [new FieldPath('t', t.id)] });
-      b.commit().catch(fail);
+      save(b.commit());
     };
+    const main = () => doc(db, 'households', hid!, 'book', 'main'), paper = (id: string) => doc(db, 'households', hid!, 'files', id);
     return {
       user, hid, pin, unlocked, setUnlocked, book, txns, ready: !!book && gotMonths, toast, say, saveTxn,
       me: book?.people.p2.uid && book.people.p2.uid === user?.uid ? 'p2' : 'p1',
       removeTxn: t => {
-        setDoc(month(t), nest(['t', t.id], deleteField()), { mergeFields: [new FieldPath('t', t.id)] }).catch(fail);
+        save(setDoc(month(t), nest(['t', t.id], deleteField()), { mergeFields: [new FieldPath('t', t.id)] }));
         say('ENTRY DELETED', () => { saveTxn(t); setToast(null); });
       },
-      savePin: p => { setDoc(doc(db, 'profiles', user!.uid), { pin: p ?? deleteField() }, { merge: true }).catch(fail); },
+      savePin: p => { save(setDoc(doc(db, 'profiles', user!.uid), { pin: p ?? deleteField() }, { merge: true })); },
+      // The file and its line in the vehicle are written together, so neither can be left alone.
+      addFile: (car, f, data) => {
+        const b = writeBatch(db); b.set(paper(f.id), { car, data: Bytes.fromUint8Array(data) });
+        b.set(main(), nest(['garage', car, 'files', f.id], f), { mergeFields: [new FieldPath('garage', car, 'files', f.id)] }); save(b.commit());
+      },
+      readFile: async id => { const s = await getDoc(paper(id)); if (!s.exists()) throw new Error('NO FILE'); return (s.data().data as Bytes).toUint8Array(); },
+      dropFile: (car, id) => {
+        const b = writeBatch(db); b.delete(paper(id));
+        b.set(main(), nest(['garage', car, 'files', id], deleteField()), { mergeFields: [new FieldPath('garage', car, 'files', id)] }); save(b.commit());
+      },
+      dropVehicle: id => {
+        const b = writeBatch(db); Object.keys(book!.garage[id]?.files ?? {}).forEach(f => b.delete(paper(f)));
+        b.set(main(), nest(['garage', id], deleteField()), { mergeFields: [new FieldPath('garage', id)] }); save(b.commit());
+      },
       // One write for everything, so a half-deleted account cannot happen.
       dropAccount: id => {
         const { gone, changed } = detach(id, txns, book!, Object.values(book!.categories).find(c => c.name === 'LOAN EMI')?.id);
@@ -105,10 +127,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         for (const g of Object.values(book!.goals)) if (g.account === id) { (main.goals ??= {})[g.id] = { ...g, account: undefined }; paths.push(new FieldPath('goals', g.id)); }
         b.set(doc(db, 'households', hid!, 'book', 'main'), main, { mergeFields: paths });
-        b.commit().catch(fail);
+        save(b.commit());
       },
       put: (path, v) => {
-        setDoc(doc(db, 'households', hid!, 'book', 'main'), nest(path, v === undefined ? deleteField() : v), { mergeFields: [new FieldPath(...path)] }).catch(fail);
+        save(setDoc(doc(db, 'households', hid!, 'book', 'main'), nest(path, v === undefined ? deleteField() : v), { mergeFields: [new FieldPath(...path)] }));
       },
       startBook: async b => {
         const ref = doc(collection(db, 'households'));
@@ -137,7 +159,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await w.commit(); setHid(h);
       },
     };
-  }, [user, hid, pin, unlocked, book, txns, gotMonths, toast, say, fail]);
+  }, [user, hid, pin, unlocked, book, txns, gotMonths, toast, say, save]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

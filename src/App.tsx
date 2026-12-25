@@ -9,6 +9,7 @@ import { Home } from './pages/Home';
 import { Entries } from './pages/Entries';
 import { Accounts } from './pages/Accounts';
 import { Invest } from './pages/Invest';
+import { Garage } from './pages/Garage';
 import { Monthly, Targets } from './pages/Plan';
 import { Reports, Settings } from './pages/Reports';
 
@@ -16,7 +17,7 @@ interface Nav { go: (hash: string) => void; q: URLSearchParams; add: (d?: Draft)
 const NavCtx = createContext<Nav>(null!);
 export const useNav = () => useContext(NavCtx);
 
-const PAGES = [['home', 'DASHBOARD', Home, 'home'], ['accounts', 'ACCOUNTS', Accounts, 'wallet'], ['entries', 'ENTRIES', Entries, 'list'], ['monthly', 'BILLS & SALARY', Monthly, 'bill'], ['invest', 'INVESTMENTS', Invest, 'trend'], ['targets', 'LIMITS & GOALS', Targets, 'target'], ['reports', 'REPORTS', Reports, 'chart'], ['settings', 'SETTINGS', Settings, 'gear']] as const;
+const PAGES = [['home', 'DASHBOARD', Home, 'home'], ['accounts', 'ACCOUNTS', Accounts, 'wallet'], ['entries', 'ENTRIES', Entries, 'list'], ['monthly', 'BILLS & SALARY', Monthly, 'bill'], ['invest', 'INVESTMENTS', Invest, 'trend'], ['targets', 'LIMITS & GOALS', Targets, 'target'], ['garage', 'GARAGE', Garage, 'car'], ['reports', 'REPORTS', Reports, 'chart'], ['settings', 'SETTINGS', Settings, 'gear']] as const;
 
 export function App() {
   const s = useStore();

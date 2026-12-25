@@ -22,6 +22,8 @@ A shared household account book for two people: bank accounts, credit cards, inv
 - An account can belong to FAMILY (DAD, MOM). It is tracked and shown under INVESTMENTS, but left out of net worth, income, spending and limits. Its investments can be bought and sold without a bank account.
 - Selling part of a holding takes out cost at the average price; the rest is booked profit or loss.
 - A bank account can have a minimum balance. USABLE is the balance less that; net worth still counts the full balance.
+- GARAGE keeps each vehicle's owner, papers, service history and documents. Its cost comes only from entries marked with the vehicle, so nothing is counted twice. Each document is one Firestore document of up to 0.9 MB; photos are made smaller first.
+- Signing out erases the copy of the book kept on the device, after everything is online. On a SHARED computer nothing is kept on disk, and closing the tab or 10 idle minutes signs out.
 - Text is saved in capitals. Amounts are saved as whole paise.
 
 ## Commands
@@ -34,7 +36,7 @@ npm run test:rules   # security rules (needs Java 21+)
 npm run deploy       # test, build, publish site and rules
 ```
 
-Full browser test: start `firebase emulators:start --project demo-book --only auth,firestore` and `npm run dev:emu`, then run `node tests/e2e.mjs <screenshot-folder>`, `node tests/funds.mjs <screenshot-folder>`, `node tests/stocks.mjs <screenshot-folder>`, `node tests/family.mjs <screenshot-folder>`, `node tests/lock.mjs <screenshot-folder>` and `node tests/spentfor.mjs <screenshot-folder>`. Run at most two at the same time: more overloads the emulator and shows as HTTP 400.
+Full browser test: start `firebase emulators:start --project demo-book --only auth,firestore` and `npm run dev:emu`, then run `node tests/e2e.mjs <screenshot-folder>`, `node tests/funds.mjs <screenshot-folder>`, `node tests/stocks.mjs <screenshot-folder>`, `node tests/family.mjs <screenshot-folder>`, `node tests/lock.mjs <screenshot-folder>`, `node tests/spentfor.mjs <screenshot-folder>`, `node tests/signout.mjs <screenshot-folder>` and `node tests/garage.mjs <screenshot-folder>`. Run at most two at the same time: more overloads the emulator and shows as HTTP 400.
 
 ## Data and access
 

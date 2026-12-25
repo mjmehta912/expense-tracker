@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Account, For, Recurring, Txn, TxnType, Who } from './lib/types';
+import { vehicles } from './lib/garage';
 import { accWho, useBook, whoName } from './lib/store';
 import { addMonths, clean, dayIn, inr, newId, showDate, showMonth, toInput, toPaise, today, ymOf } from './lib/format';
 import { balance, fundsOf, isOurs, owedFor, splitEmi, toUnits, unitsFor, usable, type Due } from './lib/ledger';
@@ -33,6 +34,7 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
   const [payee, setPayee] = useState(draft.payee ?? '');
   const [note, setNote] = useState(draft.note ?? '');
   const [who, setWho] = useState<For>(draft.who ?? 'BOTH');
+  const [car, setCar] = useState(draft.car ?? ''); const cars = vehicles(book).filter(v => !v.sold || v.id === car);
   const [prin, setPrin] = useState(old ? toInput(old.principal) : '');
   const [fund, setFund] = useState(() => { const l = draft.lot; return !l ? undefined : book.accounts[l.acc]?.funds?.[l.fund] ? l.fund : 'NONE'; });
   const [units, setUnits] = useState(draft.lot?.units && !draft.lot.est && !draft.lot.px ? String(draft.lot.units) : '');
@@ -85,7 +87,7 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
     const t: Txn = {
       id: old?.id ?? newId(), type, date, amount, who: whoFor(who, type), by: old?.by ?? user!.uid, at: old?.at ?? Date.now(),
       from: type === 'INCOME' || type === 'ADJUST' ? undefined : from || undefined, to: type === 'EXPENSE' ? undefined : to || undefined, cat: catId,
-      payee: clean(payee) || undefined, note: clean(note) || undefined, principal: principal ?? undefined, lot: fundAcc && chosen ? kept && !units ? kept : { acc: fundAcc.id, fund: chosen, units: bought ?? 0, est: (picked && !units) || undefined } : undefined, rec: draft.rec, recMonth: draft.recMonth,
+      payee: clean(payee) || undefined, note: clean(note) || undefined, principal: principal ?? undefined, lot: fundAcc && chosen ? kept && !units ? kept : { acc: fundAcc.id, fund: chosen, units: bought ?? 0, est: (picked && !units) || undefined } : undefined, rec: draft.rec, recMonth: draft.recMonth, car: (spends(type) && car) || undefined,
     };
     const used = type === 'INCOME' ? to : from; if (used && !book.accounts[used]?.family) localStorage.setItem('lastAccount', used);
     saveTxn(t, old); say(old ? 'ENTRY UPDATED' : `SAVED ${inr(amount)}`);
@@ -118,6 +120,7 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
         {type !== 'EXPENSE' && type !== 'INCOME' && <Field label="DATE"><input type="date" required value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>}
         <Field label="NOTE" wide={type === 'EXPENSE' || type === 'INCOME'}><input value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="OPTIONAL" /></Field>
         {type !== 'ADJUST' && !family && <div className="field wide"><span>{spends(type) ? 'SPENT FOR' : 'WHOSE'}</span><WhoSeg type={type} value={who} set={setWho} /></div>}
+        {spends(type) && !family && cars.length > 0 && <Field label="VEHICLE" wide><select value={car} onChange={e => setCar(e.target.value)}><option value="">NOT FOR A VEHICLE</option>{cars.map(v => <option key={v.id} value={v.id}>{v.name}{v.plate ? ` · ${v.plate}` : ''}</option>)}</select></Field>}
         <datalist id="payees">{[...known.keys()].slice(0, 300).map(p => <option key={p} value={p} />)}</datalist>
         <datalist id="cats">{cats.map(c => <option key={c.id} value={c.name} />)}</datalist>
         {err && <p className="err wide" role="alert">{err}</p>}
