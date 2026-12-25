@@ -162,7 +162,7 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
     if (k === 'INVEST' && acc?.funds) { const live = book.accounts[acc.id] ?? acc; v.funds = live.funds; v.fundsAt = live.fundsAt; }
     if (listed) { v.cost = acc.cost; v.opening = acc.opening; }
     else if (k === 'INVEST') { v.cost = o; if (acc?.kind === 'INVEST') v.opening = o + acc.opening - (acc.cost ?? acc.opening); }
-    if (k === 'CARD') Object.assign(v, { limit: l, stmtDay: a.stmtDay ?? 1, dueDay: a.dueDay ?? 20 });
+    if (k === 'CARD') Object.assign(v, { limit: l, stmtDay: a.stmtDay, dueDay: a.dueDay });
     if (k === 'BANK') v.min = m || undefined;
     if (k === 'LOAN') v.rate = a.rate ?? 0;
     put(['accounts', id], v);
@@ -190,8 +190,8 @@ export function AccountForm({ acc, onClose, onDeleted }: { acc?: Account; onClos
         {a.kind === 'BANK' && <Field label="MINIMUM BALANCE" wide hint="WHAT THE BANK ASKS YOU TO KEEP. THE REST SHOWS AS USABLE."><input inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} placeholder="OPTIONAL, LIKE 10000" /></Field>}
         {a.kind === 'CARD' && <>
           <Field label="CREDIT LIMIT" wide><input inputMode="decimal" value={limit} onChange={e => setLimit(e.target.value)} placeholder="OPTIONAL" /></Field>
-          <Field label="STATEMENT DAY"><input type="number" min={1} max={31} placeholder="1" value={a.stmtDay ?? ''} onChange={e => set({ stmtDay: +e.target.value || undefined })} /></Field>
-          <Field label="PAYMENT DUE DAY"><input type="number" min={1} max={31} placeholder="20" value={a.dueDay ?? ''} onChange={e => set({ dueDay: +e.target.value || undefined })} /></Field>
+          <Field label="STATEMENT DAY" hint="LEAVE BLANK IF YOU DO NOT KNOW IT YET"><input type="number" min={1} max={31} placeholder="OPTIONAL" value={a.stmtDay ?? ''} onChange={e => set({ stmtDay: +e.target.value || undefined })} /></Field>
+          <Field label="PAYMENT DUE DAY"><input type="number" min={1} max={31} placeholder="OPTIONAL" value={a.dueDay ?? ''} onChange={e => set({ dueDay: +e.target.value || undefined })} /></Field>
         </>}
         {a.kind === 'LOAN' && plan && <>
           <p className="wide help">ONLY ENTER WHAT IS LEFT. EMIS YOU HAVE ALREADY PAID ARE NOT NEEDED.</p>

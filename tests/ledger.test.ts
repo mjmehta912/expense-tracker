@@ -23,6 +23,11 @@ test('card billed and unbilled', () => {
   const t = [tx('EXPENSE', '2026-12-10', 5000, { from: 'c' }), tx('EXPENSE', '2026-12-18', 3000, { from: 'c' }), tx('TRANSFER', '2026-12-20', 10000, { from: 'b', to: 'c' })];
   expect(cardState(card, t, '2026-12-23')).toEqual({ owed: 18000, billed: 15000, unbilled: 3000, stmt: '2026-12-15', due: '2027-01-05', left: 82000 });
 });
+test('a card without both bill days has no bill and no due date', () => {
+  const t = [tx('EXPENSE', '2026-12-10', 5000, { from: 'c' })], none = { owed: 25000, billed: 0, unbilled: 25000, stmt: '', due: '', left: 75000 };
+  expect(cardState({ ...card, stmtDay: undefined, dueDay: undefined }, t, '2026-12-23')).toEqual(none);
+  expect(cardState({ ...card, dueDay: undefined }, t, '2026-12-23')).toEqual(none);
+});
 test('emi splits, loan falls by principal, whole emi is spending', () => {
   const s = splitEmi(1200000, 12, 50000);
   expect(s).toEqual({ interest: 12000, principal: 38000 });

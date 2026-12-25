@@ -94,18 +94,19 @@ export function flow(a: Account, txns: Txn[], from: string, to: string): Flow {
 }
 
 export interface CardState { owed: number; billed: number; unbilled: number; stmt: string; due: string; left?: number }
+/** Without both bill days nothing counts as billed, and stmt and due are ''. */
 export function cardState(a: Account, txns: Txn[], now: string): CardState {
-  const s = a.stmtDay ?? 1, dd = a.dueDay ?? 20;
+  const s = a.stmtDay, dd = a.dueDay, owed = -balance(a, txns, now), left = a.limit === undefined ? undefined : a.limit - owed;
+  if (!s || !dd) return { owed, billed: 0, unbilled: owed, stmt: '', due: '', left };
   let ym = ymOf(now);
   if (dayIn(ym, s) > now) ym = addMonths(ym, -1);
   const stmt = dayIn(ym, s);
   let due = dayIn(ym, dd);
   if (due <= stmt) due = dayIn(addMonths(ym, 1), dd);
-  const owed = -balance(a, txns, now);
   let paid = 0;
   for (const t of txns) if (t.date > stmt && t.date <= now && t.date >= a.openingDate) paid += Math.max(0, delta(t, a.id));
   const billed = Math.min(Math.max(0, owed), Math.max(0, -balance(a, txns, stmt) - paid));
-  return { owed, billed, unbilled: owed - billed, stmt, due, left: a.limit === undefined ? undefined : a.limit - owed };
+  return { owed, billed, unbilled: owed - billed, stmt, due, left };
 }
 
 /** Interest for one month on what is still owed; the rest of the EMI is principal. */
