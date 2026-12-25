@@ -10,6 +10,7 @@ import { TxnRow } from './Entries';
 
 const KINDS = ['CAR', 'BIKE', 'SCOOTER', 'OTHER'], FUELS = ['PETROL', 'DIESEL', 'CNG', 'ELECTRIC', 'HYBRID'], DOCS = ['RC', 'INSURANCE', 'PUC', 'SERVICE BILL', 'PURCHASE BILL', 'OTHER'];
 const toKm = (s: string) => { const n = s.replace(/[,\s]/g, ''); return n === '' ? undefined : /^\d{1,7}$/.test(n) ? Number(n) : null; };
+const code = (s?: string) => clean(s ?? '').replace(/ /g, '') || undefined;
 const KM_ERR = 'ENTER THE KM AS A WHOLE NUMBER, LIKE 24500.';
 
 export function Garage() {
@@ -24,7 +25,7 @@ export function Garage() {
         <div className="row"><button className="btn small" onClick={() => add({ type: 'EXPENSE', car: sel.id })}><Icon n="plus" />EXPENSE</button><button className="btn small" onClick={() => setForm({ v: sel })}>EDIT OR DELETE</button></div></header>
       <section className="panel acc-top"><div><span>SPENT THIS FINANCIAL YEAR</span><strong className="num">{inr(total(inFy(mine)), false)}</strong><small>{inr(total(mine), false)} IN ALL{sel.sold && ' · SOLD'}</small></div></section>
       <div className="grid2">
-        <section className="panel"><h2>DETAILS</h2><ul className="split">{([['OWNER', sel.owner], ['NUMBER PLATE', sel.plate], ['TYPE', [sel.kind, sel.fuel].filter(Boolean).join(' · ')], ['BOUGHT ON', sel.bought && showDate(sel.bought)], ['KM READING', km > 0 && showKm(km)]] as const).map(([l, v]) => v && <li key={l}><span>{l}</span><b>{v}</b></li>)}</ul></section>
+        <section className="panel"><h2>DETAILS</h2><ul className="split">{([['OWNER', sel.owner], ['NUMBER PLATE', sel.plate], ['TYPE', [sel.kind, sel.fuel].filter(Boolean).join(' · ')], ['BOUGHT ON', sel.bought && showDate(sel.bought)], ['KM READING', km > 0 && showKm(km)], [sel.fuel === 'ELECTRIC' ? 'MOTOR NUMBER' : 'ENGINE NUMBER', sel.engine], ['CHASSIS NUMBER', sel.chassis]] as const).map(([l, v]) => v && <li key={l}><span>{l}</span><b>{v}</b></li>)}</ul></section>
         <section className="panel"><h2>VALID UNTIL</h2><ul className="split">{PAPERS.map(([k, l]) => { const d = sel.due?.[k], a = due.find(x => x.v.id === sel.id && x.what === l); return <li key={k}><span>{l}</span>{d ? <span className="right"><b>{showDate(d)}</b>{a && <small className={a.late ? 'late' : ''}>{a.note}</small>}</span> : <button className="link" onClick={() => setForm({ v: sel })}>ADD DATE</button>}</li>; })}</ul></section>
         <section className="panel"><div className="row"><h2>DOCUMENTS</h2><button className="btn small" onClick={() => setDoc('new')}><Icon n="plus" />ADD DOCUMENT</button></div>
           {!files.length ? <p className="empty">KEEP PHOTOS OR PDFS OF THE RC, INSURANCE, PUC AND BILLS HERE. ONLY THE PEOPLE IN THIS BOOK CAN OPEN THEM.</p> : <ul className="lines">{files.map(f => <li key={f.id}><button className="line" onClick={() => setDoc(f)}><div className="grow"><b>{f.name}</b><small>{f.name !== f.kind && `${f.kind} · `}{f.type === 'application/pdf' ? 'PDF' : 'PHOTO'} · {Math.ceil(f.size / 1000)} KB</small></div><Icon n="right" /></button></li>)}</ul>}</section>
@@ -55,7 +56,7 @@ function VehicleForm({ v, onClose }: { v?: Vehicle; onClose: () => void }) {
     e.preventDefault(); const k = toKm(km), name = clean(a.name ?? ''); if (k === null) return setErr(KM_ERR);
     if (vehicles(book).some(x => x.id !== v?.id && x.name === name)) return setErr('ANOTHER VEHICLE ALREADY HAS THIS NAME.');
     const id = v?.id ?? newId(), live = book.garage[id];
-    put(['garage', id], { id, name, plate: clean(a.plate ?? '') || undefined, kind: a.kind!, fuel: a.fuel || undefined, owner: clean(a.owner ?? ''), bought: a.bought || undefined, km: k, sold: a.sold || undefined, due: Object.fromEntries(Object.entries(a.due ?? {}).filter(x => x[1])),
+    put(['garage', id], { id, name, plate: clean(a.plate ?? '') || undefined, kind: a.kind!, fuel: a.fuel || undefined, owner: clean(a.owner ?? ''), bought: a.bought || undefined, km: k, engine: code(a.engine), chassis: code(a.chassis), sold: a.sold || undefined, due: Object.fromEntries(Object.entries(a.due ?? {}).filter(x => x[1])),
       services: live?.services ?? {}, files: live?.files ?? {}, order: v?.order ?? Math.max(-1, ...vehicles(book).map(x => x.order)) + 1 } satisfies Vehicle);
     say(v ? 'VEHICLE UPDATED' : 'VEHICLE ADDED'); onClose(); if (!v) go(`garage?id=${id}`);
   }
@@ -69,6 +70,8 @@ function VehicleForm({ v, onClose }: { v?: Vehicle; onClose: () => void }) {
     <Field label="FUEL"><select value={a.fuel ?? ''} onChange={e => set({ fuel: e.target.value })}><option value="">CHOOSE FUEL</option>{FUELS.map(k => <option key={k}>{k}</option>)}</select></Field>
     <Field label="BOUGHT ON"><input type="date" max={today()} value={a.bought ?? ''} onChange={e => set({ bought: e.target.value })} /></Field>
     <Field label="KM READING NOW"><input inputMode="numeric" value={km} onChange={e => setKm(e.target.value)} placeholder="OPTIONAL" /></Field>
+    <Field label={a.fuel === 'ELECTRIC' ? 'MOTOR NUMBER' : 'ENGINE NUMBER'} hint="ON THE RC"><input maxLength={30} autoComplete="off" value={a.engine ?? ''} onChange={e => set({ engine: e.target.value })} placeholder="OPTIONAL" /></Field>
+    <Field label="CHASSIS NUMBER" hint="ON THE RC, USUALLY 17 LETTERS AND DIGITS"><input maxLength={30} autoComplete="off" value={a.chassis ?? ''} onChange={e => set({ chassis: e.target.value })} placeholder="OPTIONAL" /></Field>
     <h3 className="wide">VALID UNTIL. LEAVE BLANK WHAT YOU DO NOT KNOW.</h3>
     {PAPERS.map(([k, l]) => <Field key={k} label={l}><input type="date" value={a.due?.[k] ?? ''} onChange={e => set({ due: { ...a.due, [k]: e.target.value } })} /></Field>)}
     {v && <label className="check wide"><input type="checkbox" checked={!!a.sold} onChange={e => set({ sold: e.target.checked })} /><span>SOLD. KEEP ITS HISTORY, BUT STOP REMINDERS</span></label>}

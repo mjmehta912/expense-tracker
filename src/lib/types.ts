@@ -39,7 +39,7 @@ export interface Txn {
 }
 export type Paper = 'INSURANCE' | 'PUC' | 'FITNESS' | 'TAX';
 export interface Vehicle {
-  id: string; name: string; plate?: string; kind: string; fuel?: string; owner: string; bought?: string; km?: number;
+  id: string; name: string; plate?: string; kind: string; fuel?: string; owner: string; bought?: string; km?: number; engine?: string; chassis?: string;
   due?: Partial<Record<Paper, string>>;                // last valid day
   services?: Record<string, Service>; files?: Record<string, FileInfo>;
   sold?: boolean; order: number;
