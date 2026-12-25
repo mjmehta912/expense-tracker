@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNav } from '../App';
 import { accWho, useBook, whoName } from '../lib/store';
-import type { Who } from '../lib/types';
+import type { For } from '../lib/types';
 import { addMonths, dayMon, daysBetween, fyRange, inr, monthRange, showDate, today, ymOf, type Range } from '../lib/format';
 import { balance, between, cardState, catKey, catName, flow, isOurs, monthSum, openDues, ours, spendBy, sum, totals, type Due } from '../lib/ledger';
 import { AccountForm, fromDue, typeLabel } from '../forms';
@@ -86,7 +86,7 @@ export function Home() {
           <p className="help">INVESTMENTS SHOW THE AMOUNT INVESTED IN OPENING AND CLOSING. CARDS AND LOANS ARE NEGATIVE BECAUSE YOU OWE THEM.</p></section>
         <section className="panel"><h2>LATEST ENTRIES</h2>
           {!txns.length ? <p className="empty">NO ENTRIES YET. <button className="link" onClick={() => add()}>MAKE THE FIRST ONE</button></p> : <><ul className="lines">{txns.slice(0, 7).map(t => <TxnRow key={t.id} t={t} dated />)}</ul><a className="link" href="#entries">SEE ALL ENTRIES</a></>}</section>
-        {cats.length > 0 && <section className="panel"><h2>SPENT FOR</h2><ul className="split">{people.map(([w, v]) => <li key={w}><span>{whoName(book, w as Who)}</span><Money p={v} dec={false} /></li>)}</ul>
+        {cats.length > 0 && <section className="panel"><h2>SPENT FOR</h2><ul className="split">{people.map(([w, v]) => <li key={w}><span>{whoName(book, w as For)}</span><Money p={v} dec={false} /></li>)}</ul>
           <h2>PAID FROM</h2><ul className="split">{via.map(([a, v]) => <li key={a}><span>{book.accounts[a]?.name ?? 'DELETED ACCOUNT'}</span><Money p={v} dec={false} /></li>)}</ul></section>}
       </div>
       {form && <AccountForm onClose={() => setForm(false)} />}

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, deleteField, doc, FieldPath, getDoc, onSnapshot, serverTimestamp, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import type { Account, Book, Txn, Who } from './types';
+import type { Account, Book, For, Txn } from './types';
 import { ymOf } from './format';
 import { detach } from './ledger';
 import type { Pin } from './pin';
@@ -142,4 +142,4 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 }
 
 export const accWho = (b: Book, a: Account) => a.family ?? whoName(b, a.owner);
-export const whoName = (b: Book, w: Who) => (w === 'BOTH' ? 'BOTH' : b.people[w].name);
+export const whoName = (b: Book, w: For) => (w === 'p1' || w === 'p2' ? b.people[w].name : w);

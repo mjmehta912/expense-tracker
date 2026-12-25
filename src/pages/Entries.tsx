@@ -61,7 +61,7 @@ export function Entries() {
         <Field label="TYPE"><select value={type} onChange={e => setType(e.target.value)}><option value="">ALL</option>{Object.entries(LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         <Field label="ACCOUNT"><AccountSelect book={book} value={acc} onChange={setAcc} required={false} empty="ALL" /></Field>
         <Field label="CATEGORY"><select value={cat} onChange={e => setCat(e.target.value)}><option value="">ALL</option>{Object.values(book.categories).sort((a, b) => a.name.localeCompare(b.name)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="NONE">NO CATEGORY</option>{cat === 'EMI' && <option value="EMI">LOAN EMI</option>}</select></Field>
-        <Field label="WHOSE"><select value={who} onChange={e => setWho(e.target.value)}><option value="">ALL</option><option value="p1">{book.people.p1.name}</option><option value="p2">{book.people.p2.name}</option><option value="BOTH">BOTH</option></select></Field>
+        <Field label="WHOSE"><select value={who} onChange={e => setWho(e.target.value)}><option value="">ALL</option><option value="p1">{book.people.p1.name}</option><option value="p2">{book.people.p2.name}</option>{['BOTH', 'FAMILY', 'HOME'].map(w => <option key={w}>{w}</option>)}</select></Field>
       </div>
       <section className="panel">
         <div className="row"><p className="help">{list.length} {list.length === 1 ? 'ENTRY' : 'ENTRIES'} · IN {inr(inn)} · OUT {inr(out)}</p>{list.length > 0 && <button className="link" onClick={() => txnCsv(`ENTRIES-${today()}.csv`, list, book)}>DOWNLOAD FOR EXCEL</button>}</div>

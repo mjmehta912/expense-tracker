@@ -24,8 +24,8 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 export const Field = ({ label, hint, wide, children }: { label: string; hint?: ReactNode; wide?: boolean; children: ReactNode }) =>
   <label className={'field' + (wide ? ' wide' : '')}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 
-export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
-  return <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}</div>;
+export function Seg<T extends string>({ value, options, onChange, label, wrap }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; wrap?: boolean }) {
+  return <div className={wrap ? 'seg wrap' : 'seg'} role="group" aria-label={label}>{options.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}</div>;
 }
 export const MonthNav = ({ ym, set }: { ym: string; set: (s: string) => void }) => (
   <div className="monthnav">

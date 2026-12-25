@@ -1,6 +1,8 @@
 export type Kind = 'BANK' | 'CASH' | 'CARD' | 'INVEST' | 'LOAN';
 export type TxnType = 'EXPENSE' | 'INCOME' | 'TRANSFER' | 'EMI' | 'ADJUST';
 export type Who = 'p1' | 'p2' | 'BOTH';
+/** Money spent can also be for the wider family or the house itself. Accounts and income only have a Who. */
+export type For = Who | 'FAMILY' | 'HOME';
 
 /** All money is whole paise. Money owed (cards, loans) is a negative balance. */
 export interface Account {
@@ -28,7 +30,7 @@ export interface Lot {
 export interface Category { id: string; name: string; kind: 'EXPENSE' | 'INCOME'; hidden?: boolean }
 export interface Txn {
   id: string; type: TxnType; date: string; amount: number;
-  from?: string; to?: string; cat?: string; payee?: string; note?: string; who: Who;
+  from?: string; to?: string; cat?: string; payee?: string; note?: string; who: For;
   principal?: number;                  // EMI: part that reduces the loan
   lot?: Lot;
   rec?: string; recMonth?: string;     // which bill, and which month of it, this settles
@@ -39,7 +41,7 @@ export interface Recurring {
   day: number;                         // 0 = last day of the month
   start: string; end?: string;
   every?: number;                      // months between repeats, counted from start; 1 if missing
-  from?: string; to?: string; cat?: string; who: Who;
+  from?: string; to?: string; cat?: string; who: For;
   fund?: string;                       // SIP: the fund it buys
   skips?: Record<string, boolean>;
 }

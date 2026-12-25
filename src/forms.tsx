@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import type { Account, Recurring, Txn, TxnType, Who } from './lib/types';
+import type { Account, For, Recurring, Txn, TxnType, Who } from './lib/types';
 import { accWho, useBook, whoName } from './lib/store';
 import { addMonths, clean, dayIn, inr, newId, showDate, showMonth, toInput, toPaise, today, ymOf } from './lib/format';
 import { balance, fundsOf, isOurs, owedFor, splitEmi, toUnits, unitsFor, usable, type Due } from './lib/ledger';
@@ -12,9 +12,12 @@ export function fromDue(d: Due): Draft {
   const { r } = d;
   return { type: r.type, date: d.date > today() ? today() : d.date, amount: d.amount, from: r.from, to: r.to, cat: r.cat, who: r.who, payee: r.name, rec: r.id, recMonth: d.ym, lot: r.fund && r.to ? { acc: r.to, fund: r.fund, units: 0 } : undefined };
 }
-const WhoSeg = ({ value, set }: { value: Who; set: (w: Who) => void }) => {
+const spends = (t?: TxnType) => t === 'EXPENSE' || t === 'EMI';
+/** FAMILY and HOME only make sense for money spent. */
+const whoFor = (w: For, t?: TxnType): For => (!spends(t) && (w === 'FAMILY' || w === 'HOME') ? 'BOTH' : w);
+const WhoSeg = ({ value, set, type }: { value: For; set: (w: For) => void; type?: TxnType }) => {
   const { book } = useBook();
-  return <Seg label="WHO" value={value} onChange={set} options={(['p1', 'p2', 'BOTH'] as Who[]).map(w => [w, whoName(book, w)])} />;
+  return <Seg label="WHO" wrap value={whoFor(value, type)} onChange={set} options={(['p1', 'p2', 'BOTH', ...(spends(type) ? ['FAMILY', 'HOME'] : [])] as For[]).map(w => [w, whoName(book, w)])} />;
 };
 
 export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; onClose: () => void }) {
@@ -29,7 +32,7 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
   const [cat, setCat] = useState(book.categories[draft.cat ?? '']?.name ?? '');
   const [payee, setPayee] = useState(draft.payee ?? '');
   const [note, setNote] = useState(draft.note ?? '');
-  const [who, setWho] = useState<Who>(draft.who ?? 'BOTH');
+  const [who, setWho] = useState<For>(draft.who ?? 'BOTH');
   const [prin, setPrin] = useState(old ? toInput(old.principal) : '');
   const [fund, setFund] = useState(() => { const l = draft.lot; return !l ? undefined : book.accounts[l.acc]?.funds?.[l.fund] ? l.fund : 'NONE'; });
   const [units, setUnits] = useState(draft.lot?.units && !draft.lot.est && !draft.lot.px ? String(draft.lot.units) : '');
@@ -80,7 +83,7 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
       if (!catId) { catId = newId(); put(['categories', catId], { id: catId, name, kind }); }
     }
     const t: Txn = {
-      id: old?.id ?? newId(), type, date, amount, who, by: old?.by ?? user!.uid, at: old?.at ?? Date.now(),
+      id: old?.id ?? newId(), type, date, amount, who: whoFor(who, type), by: old?.by ?? user!.uid, at: old?.at ?? Date.now(),
       from: type === 'INCOME' || type === 'ADJUST' ? undefined : from || undefined, to: type === 'EXPENSE' ? undefined : to || undefined, cat: catId,
       payee: clean(payee) || undefined, note: clean(note) || undefined, principal: principal ?? undefined, lot: fundAcc && chosen ? kept && !units ? kept : { acc: fundAcc.id, fund: chosen, units: bought ?? 0, est: (picked && !units) || undefined } : undefined, rec: draft.rec, recMonth: draft.recMonth,
     };
@@ -114,7 +117,7 @@ export function EntryForm({ draft, old, onClose }: { draft: Draft; old?: Txn; on
           {picked && <Field label={`${thing} ${buys ? 'BOUGHT' : 'SOLD'}`} hint={share ? `${amount && toUnits(units) ? `${inr(Math.round(Math.abs(amount) / toUnits(units)!))} EACH. ` : ''}LAST PRICE ${inr(Math.round(picked.px.nav * 100))}` : kept ? `${kept.units} FROM THE NAV OF ${showDate(kept.px!.date)}. TYPE THE FIGURE FROM YOUR STATEMENT IF IT DIFFERS.` : about ? `ABOUT ${about} FOR NOW. LEAVE BLANK AND IT IS SET RIGHT WHEN THE NAV FOR THIS DATE IS OUT.` : undefined}><input inputMode="decimal" value={units} onChange={e => setUnits(e.target.value)} placeholder={about ? String(about) : '0'} /></Field>}</>}
         {type !== 'EXPENSE' && type !== 'INCOME' && <Field label="DATE"><input type="date" required value={date} onChange={e => e.target.value && setDate(e.target.value)} /></Field>}
         <Field label="NOTE" wide={type === 'EXPENSE' || type === 'INCOME'}><input value={note} onChange={e => setNote(e.target.value)} maxLength={200} placeholder="OPTIONAL" /></Field>
-        {type !== 'ADJUST' && !family && <div className="field wide"><span>{type === 'EXPENSE' ? 'SPENT FOR' : 'WHOSE'}</span><WhoSeg value={who} set={setWho} /></div>}
+        {type !== 'ADJUST' && !family && <div className="field wide"><span>{spends(type) ? 'SPENT FOR' : 'WHOSE'}</span><WhoSeg type={type} value={who} set={setWho} /></div>}
         <datalist id="payees">{[...known.keys()].slice(0, 300).map(p => <option key={p} value={p} />)}</datalist>
         <datalist id="cats">{cats.map(c => <option key={c.id} value={c.name} />)}</datalist>
         {err && <p className="err wide" role="alert">{err}</p>}
@@ -249,7 +252,7 @@ export function RecurringForm({ rec, onClose }: { rec?: Recurring; onClose: () =
     if (r.type === 'TRANSFER' && r.from === r.to) return setErr('CHOOSE TWO DIFFERENT ACCOUNTS.');
     if (r.end && r.end < r.start!) return setErr('THE LAST MONTH IS BEFORE THE FIRST MONTH.');
     const id = rec?.id ?? newId();
-    put(['recurring', id], { id, name: clean(r.name!), type: r.type, amount, day: r.day, every: r.every && r.every > 1 ? r.every : undefined, start: r.start, end: r.end || undefined, who: r.who, skips: r.skips,
+    put(['recurring', id], { id, name: clean(r.name!), type: r.type, amount, day: r.day, every: r.every && r.every > 1 ? r.every : undefined, start: r.start, end: r.end || undefined, who: whoFor(r.who!, r.type), skips: r.skips,
       from: inc ? undefined : r.from || undefined, to: r.type === 'EXPENSE' ? undefined : r.to, cat: withCat ? r.cat : undefined, fund: funds.some(f => f.id === r.fund) ? r.fund : undefined });
     say('SAVED'); onClose();
   }
@@ -267,7 +270,7 @@ export function RecurringForm({ rec, onClose }: { rec?: Recurring; onClose: () =
         <Field label="DAY OF MONTH"><select value={r.day} onChange={e => set({ day: +e.target.value })}>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}<option value={0}>LAST DAY</option></select></Field>
         <Field label="FIRST MONTH" hint={(r.every ?? 1) > 1 && r.start && `THEN ${showMonth(addMonths(r.start, r.every!))}, ${showMonth(addMonths(r.start, r.every! * 2))}`}><input type="month" required value={r.start} onChange={e => set({ start: e.target.value })} /></Field>
         <Field label="LAST MONTH" hint="LEAVE BLANK IF IT NEVER ENDS"><input type="month" value={r.end ?? ''} onChange={e => set({ end: e.target.value })} /></Field>
-        <div className="field wide"><span>WHOSE</span><WhoSeg value={r.who!} set={who => set({ who })} /></div>
+        <div className="field wide"><span>{spends(r.type) ? 'SPENT FOR' : 'WHOSE'}</span><WhoSeg type={r.type} value={r.who!} set={who => set({ who })} /></div>
         {err && <p className="err wide" role="alert">{err}</p>}
         <div className="actions wide">
           {rec && <button type="button" className="btn danger" onClick={() => { put(['recurring', rec.id], undefined); say('REMOVED. PAST ENTRIES ARE KEPT', () => put(['recurring', rec.id], rec)); onClose(); }}>DELETE</button>}

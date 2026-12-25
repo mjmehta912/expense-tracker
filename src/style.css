@@ -101,3 +101,4 @@ dialog{width:100vw;max-width:none;margin:auto 0 0;border-radius:14px 14px 0 0;ma
 .pin{-webkit-text-security:disc;letter-spacing:.5em}
 dialog.lock{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border-radius:0;padding:24px;background:var(--cover);animation:none}dialog.lock[open]{display:grid;place-items:center}
 .lock form{width:min(360px,100%);background:var(--surface);padding:28px 24px;border-radius:12px}.lock .brand{color:var(--ink);padding:0}.lock .pin{height:60px;font-size:30px;text-align:center}
+@media(max-width:480px){.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 30%;overflow:hidden;text-overflow:ellipsis}}
