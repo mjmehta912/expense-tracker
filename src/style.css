@@ -97,3 +97,7 @@ dialog{width:100vw;max-width:none;margin:auto 0 0;border-radius:14px 14px 0 0;ma
 @media(max-width:900px){.worth .big b{font-size:20px;white-space:normal}}
 @media(max-width:640px){#held .stack tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}#held .stack th{grid-column:1/-1}#held .stack td{display:block;text-align:left;padding:0;white-space:normal}#held .stack td::before{display:block;font-size:12px}#held .stack td small{display:inline}#held .field{width:100%}}
 @media(max-width:480px){.more{gap:6px}.more .btn{padding:0 8px;font-size:12px;flex:1 0 auto}}
+.veil,:root[data-away] body{visibility:hidden}
+.pin{-webkit-text-security:disc;letter-spacing:.5em}
+dialog.lock{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border-radius:0;padding:24px;background:var(--cover);animation:none}dialog.lock[open]{display:grid;place-items:center}
+.lock form{width:min(360px,100%);background:var(--surface);padding:28px 24px;border-radius:12px}.lock .brand{color:var(--ink);padding:0}.lock .pin{height:60px;font-size:30px;text-align:center}

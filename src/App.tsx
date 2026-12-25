@@ -37,7 +37,7 @@ export function App() {
   }), [hash]);
   const toast = <div className="toast-wrap" role="status">{s.toast && <div className="toast">{s.toast.text}{s.toast.undo && <button onClick={s.toast.undo}>UNDO</button>}</div>}</div>;
 
-  if (s.user === undefined || (s.user && s.hid === undefined)) return <><div className="splash">OPENING YOUR BOOK…</div>{toast}</>;
+  if (s.user === undefined || (s.user && (s.hid === undefined || s.pin === undefined))) return <><div className="splash">OPENING YOUR BOOK…</div>{toast}</>;
   if (!s.user) return <Welcome />;
   if (!s.hid) return <><StartBook />{toast}</>;
   if (!s.ready) return <><div className="splash">OPENING YOUR BOOK…</div>{toast}</>;

@@ -5,11 +5,14 @@ import { auth, db } from './firebase';
 import type { Account, Book, Txn, Who } from './types';
 import { ymOf } from './format';
 import { detach } from './ledger';
+import type { Pin } from './pin';
 
 interface Toast { text: string; undo?: () => void }
 interface Store {
   user: User | null | undefined;           // undefined = still checking
   hid: string | null | undefined;
+  pin: Pin | null | undefined; savePin: (p: Pin | null) => void;      // undefined = still loading
+  unlocked: boolean; setUnlocked: (v: boolean) => void;
   book: Book | null; txns: Txn[]; ready: boolean; me: 'p1' | 'p2';
   toast: Toast | null; say: (text: string, undo?: () => void) => void;
   saveTxn: (t: Txn, old?: Txn) => void; removeTxn: (t: Txn) => void;
@@ -27,6 +30,8 @@ const nest = (path: string[], v: unknown) => path.reduceRight<unknown>((o, k) =>
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>();
   const [hid, setHid] = useState<string | null>();
+  const [pin, setPin] = useState<Pin | null>();
+  const [unlocked, setUnlocked] = useState(false);
   const [book, setBook] = useState<Book | null>(null);
   const [txns, setTxns] = useState<Txn[]>([]);
   const [gotMonths, setGot] = useState(false);
@@ -40,13 +45,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     say(e.code === 'permission-denied' ? 'NOT SAVED: YOU DO NOT HAVE ACCESS TO THIS BOOK' : 'NOT SAVED. CHECK YOUR CONNECTION AND TRY AGAIN'), [say]);
   const loadFail = useCallback(() => say('COULD NOT LOAD YOUR BOOK. CHECK YOUR CONNECTION AND REOPEN THE APP'), [say]);
 
-  useEffect(() => onAuthStateChanged(auth, u => { setUser(u); setHid(u ? undefined : null); setBook(null); setTxns([]); setGot(false); }), []);
+  // Typing the password unlocks; a login remembered from last time does not.
+  const first = useRef(true);
+  useEffect(() => onAuthStateChanged(auth, u => { setUnlocked(!first.current && !!u); first.current = false; setPin(undefined); setUser(u); setHid(u ? undefined : null); setBook(null); setTxns([]); setGot(false); }), []);
   useEffect(() => {
     if (!user) return;
     let live = true;
     // Read once: joining and starting set the book directly, so a late server reply cannot undo them.
     getDoc(doc(db, 'profiles', user.uid)).then(s => { if (!live) return; if (s.exists() || !s.metadata.fromCache) setHid(h => h ?? s.data()?.hid ?? null); else loadFail(); }, loadFail);
     return () => { live = false; };
+  }, [user, loadFail]);
+  // Kept live, so a PIN set at home also locks a computer left open elsewhere.
+  useEffect(() => {
+    if (!user) return;
+    return onSnapshot(doc(db, 'profiles', user.uid), s => { if (s.exists() || !s.metadata.fromCache) setPin(old => { const p: Pin | null = s.data()?.pin ?? null; return old && p && old.hash === p.hash ? old : p; }); }, loadFail);
   }, [user, loadFail]);
   useEffect(() => {
     if (!user || !hid) return;
@@ -72,12 +84,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       b.commit().catch(fail);
     };
     return {
-      user, hid, book, txns, ready: !!book && gotMonths, toast, say, saveTxn,
+      user, hid, pin, unlocked, setUnlocked, book, txns, ready: !!book && gotMonths, toast, say, saveTxn,
       me: book?.people.p2.uid && book.people.p2.uid === user?.uid ? 'p2' : 'p1',
       removeTxn: t => {
         setDoc(month(t), nest(['t', t.id], deleteField()), { mergeFields: [new FieldPath('t', t.id)] }).catch(fail);
         say('ENTRY DELETED', () => { saveTxn(t); setToast(null); });
       },
+      savePin: p => { setDoc(doc(db, 'profiles', user!.uid), { pin: p ?? deleteField() }, { merge: true }).catch(fail); },
       // One write for everything, so a half-deleted account cannot happen.
       dropAccount: id => {
         const { gone, changed } = detach(id, txns, book!, Object.values(book!.categories).find(c => c.name === 'LOAN EMI')?.id);
@@ -124,7 +137,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await w.commit(); setHid(h);
       },
     };
-  }, [user, hid, book, txns, gotMonths, toast, say, fail]);
+  }, [user, hid, pin, unlocked, book, txns, gotMonths, toast, say, fail]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -7,6 +7,7 @@ import type { Category } from '../lib/types';
 import { addMonths, clean, inr, monShort, monthRange, newId, today, ymOf } from '../lib/format';
 import { catKey, catName, isSpend, monthSum, ours, spendBy } from '../lib/ledger';
 import { Field, FlowChart, Icon, Modal, Money } from '../ui';
+import { PinSettings } from '../lock';
 import { csv, save, txnCsv } from './Entries';
 
 export function Reports() {
@@ -55,6 +56,7 @@ export function Settings() {
         {joined ? <p className="help">BOTH OF YOU ARE CONNECTED TO THIS BOOK.</p> : link ? <><Field label={`SEND THIS LINK TO ${book.people.p2.name}`} hint="WORKS ONCE, FOR 7 DAYS"><input className="raw" readOnly value={link} onFocus={e => e.target.select()} /></Field><button className="btn primary" onClick={share}>SHARE LINK</button></> : <><p className="help">{book.people.p2.name} GETS A SEPARATE LOGIN AND SEES THE SAME BOOK.</p><button className="btn primary" onClick={make}>INVITE {book.people.p2.name}</button></>}</section>
       <section className="panel"><h2>YOUR DATA</h2><p className="help">{txns.length} ENTRIES IN THE BOOK.</p><div className="row start"><button className="btn" onClick={() => txnCsv(`ALL-ENTRIES-${today()}.csv`, txns, book)}>ALL ENTRIES FOR EXCEL</button><button className="btn" onClick={() => save(`BOOK-COPY-${today()}.json`, JSON.stringify({ book, txns }, null, 1), 'application/json')}>FULL COPY</button></div>
         <h2>LOOK</h2><Field label="THEME"><select value={theme} onChange={e => { const v = e.target.value; setTheme(v); if (v) { localStorage.setItem('theme', v); document.documentElement.dataset.theme = v; } else { localStorage.removeItem('theme'); delete document.documentElement.dataset.theme; } }}><option value="">SAME AS DEVICE</option><option value="light">LIGHT</option><option value="dark">DARK</option></select></Field>
+        <PinSettings />
         <h2>LOGIN</h2><p className="help raw">{user?.email}</p><button className="btn" onClick={() => signOut(auth)}>SIGN OUT</button></section>
       <section className="panel span"><div className="row"><h2>CATEGORIES</h2><button className="btn small" onClick={() => setCat({})}><Icon n="plus" />ADD</button></div>
         {(['EXPENSE', 'INCOME'] as const).map(k => <div key={k}><h3>{k === 'EXPENSE' ? 'SPENDING' : 'MONEY IN'}</h3><div className="chips">{Object.values(book.categories).filter(c => c.kind === k).sort((a, b) => a.name.localeCompare(b.name)).map(c => <button key={c.id} className={c.hidden ? 'chip off' : 'chip'} onClick={() => setCat({ c })}>{c.name}{c.hidden ? ' (HIDDEN)' : ''}</button>)}</div></div>)}</section>
