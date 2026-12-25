@@ -3,7 +3,7 @@ import { useNav } from '../App';
 import { useBook } from '../lib/store';
 import { dayMon, inr, today } from '../lib/format';
 import { held, holdings, type Holding } from '../lib/ledger';
-import { refreshPrices } from '../lib/nav';
+import { priceNews, refreshPrices } from '../lib/nav';
 import { gainText, showNav, showUnits } from '../funds';
 import { Field, sortAcc } from '../ui';
 
@@ -24,7 +24,7 @@ export function Invest() {
   const big = rows.filter(h => h.value > 0).sort((a, b) => b.value - a.value), top = big.slice(0, 8), rest = big.slice(8), max = big[0]?.value ?? 0, other = rest.reduce((s, h) => s + h.value, 0);
   const moved = rows.map(h => ({ h, g: h.value - h.cost })).filter(x => x.g).sort((a, b) => Math.abs(b.g) - Math.abs(a.g)).slice(0, 9).sort((a, b) => b.g - a.g), wide = Math.max(1, ...moved.map(x => Math.abs(x.g)));
   const table = [...rows].sort((a, b) => SORT[by][1](b) - SORT[by][1](a)), many = accs.length > 1, open = (h: Holding) => go(`accounts?id=${h.acc.id}`), share = (n: number) => `${((n / value) * 100).toFixed(1)}%`;
-  const update = async () => { setBusy(true); const r = await refreshPrices(book, put, true); setBusy(false); say(r.failed ? 'SOME PRICES COULD NOT BE FETCHED. THE LAST KNOWN PRICES ARE KEPT' : 'PRICES ARE UP TO DATE'); };
+  const update = async () => { setBusy(true); const r = await refreshPrices(book, put, true); setBusy(false); say(priceNews(r.failed)); };
   if (!all.length) return <><header className="page-head"><h1>INVESTMENTS</h1></header><section className="panel first"><p className="help">ADD A STOCKS OR MUTUAL FUND ACCOUNT TO SEE IT HERE. FOR PARENTS OR A SISTER, CHOOSE FAMILY UNDER WHOSE, AND IT STAYS OUT OF YOUR NET WORTH.</p><a className="btn primary" href="#accounts">GO TO ACCOUNTS</a></section></>;
   return <>
     <header className="page-head"><h1>INVESTMENTS</h1><button className="btn small" disabled={busy} onClick={update}>{busy ? 'UPDATING…' : 'UPDATE PRICES'}</button></header>

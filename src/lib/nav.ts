@@ -4,11 +4,21 @@ import { addDays, today } from './format';
 
 /** Daily mutual fund prices from mfapi.in, which republishes the AMFI list. Only the fund code is sent. */
 const API = 'https://api.mfapi.in/mf/';
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** The service refuses a burst of requests (429), so a refused or dropped one is asked again after a pause. */
 async function get(path: string) {
-  const r = await fetch(API + path, { signal: AbortSignal.timeout(15000), referrerPolicy: 'no-referrer' });
-  if (!r.ok) throw new Error('PRICE SERVICE');
-  return r.json();
+  for (let n = 1; ; n++) {
+    const r = await fetch(API + path, { signal: AbortSignal.timeout(15000), referrerPolicy: 'no-referrer' }).catch(() => null);
+    if (r?.ok) return r.json();
+    // A refusal can also arrive as a plain network error.
+    const busy = !r || r.status === 429;
+    if (n >= (busy ? 4 : 3) || (!busy && r.status < 500) || (!r && !navigator.onLine)) throw new Error('PRICE SERVICE');
+    await wait(700 * 2 ** (n - 1));
+  }
 }
+let slot = 0;
+/** Lets background requests start one after another, about 7 a second. */
+const turn = () => { const now = Date.now(), at = slot = Math.max(now, slot + 150); return wait(at - now); };
 export interface Scheme { code: number; name: string }
 export async function searchFunds(q: string): Promise<Scheme[]> {
   const l = await get('search?q=' + encodeURIComponent(q));
@@ -27,20 +37,33 @@ export async function latestNav(code: number): Promise<Price> {
   if (!l.length) throw new Error('NO PRICE');
   return { ...l[0], prev: l.find(p => p.date < l[0].date)?.nav };
 }
-/** Saves newer prices into the book, so both people see them, also offline. */
-export async function refreshPrices(book: Book, put: (path: string[], v: unknown) => void, force = false) {
+type Put = (path: string[], v: unknown) => void;
+let running: Promise<{ failed: string[] }> | undefined;
+const fetched = new Map<number, number>();
+/** Saves newer prices into the book, so both people see them, also offline. Gives the names it could not get. One run at a time. */
+export async function refreshPrices(book: Book, put: Put, force = false) {
+  if (running) { const r = await running; if (!force) return r; }
+  const p = running = refresh(book, put, force);
+  try { return await p; } finally { if (running === p) running = undefined; }
+}
+async function refresh(book: Book, put: Put, force: boolean) {
   const all = Object.values(book.accounts).filter(a => !a.closed).flatMap(a => fundsOf(a).map(f => ({ a, f }))).filter(x => force || x.f.px.date < today() || !x.f.px.prev);
-  if (!all.length || (!force && Date.now() - Number(localStorage.getItem('pricesAt') ?? 0) < 3 * 36e5)) return { failed: 0 };
+  if (!all.length || (!force && Date.now() - Number(localStorage.getItem('pricesAt') ?? 0) < 3 * 36e5)) return { failed: [] };
   const newer = (match: (f: (typeof all)[number]['f']) => boolean, p: Price) => { for (const { a, f } of all) if (match(f) && (p.date > f.px.date || (p.date === f.px.date && (p.nav !== f.px.nav || (p.prev && p.prev !== f.px.prev))))) put(['accounts', a.id, 'funds', f.id, 'px'], p); };
-  const codes = [...new Set(all.flatMap(x => x.f.code ?? []))], shares = new Set(all.flatMap(x => x.f.isin ?? []));
-  const got = await Promise.allSettled([
-    ...codes.map(async c => { const p = await latestNav(c); newer(f => f.code === c, p); }),
-    ...(shares.size ? [shareList(true).then(l => { for (const s of l) if (shares.has(s.isin)) newer(f => f.isin === s.isin, s.px); })] : []),
+  // After a run where some failed, only those are asked for again.
+  const codes = [...new Set(all.flatMap(x => x.f.code ?? []))].filter(c => force || Date.now() - (fetched.get(c) ?? 0) > 3 * 36e5), shares = new Set(all.flatMap(x => x.f.isin ?? []));
+  const failed: string[] = [], miss = (match: (f: (typeof all)[number]['f']) => boolean) => () => { failed.push(...new Set(all.filter(x => match(x.f)).map(x => x.f.name))); };
+  await Promise.all([
+    ...codes.map(c => turn().then(() => latestNav(c)).then(p => { newer(f => f.code === c, p); fetched.set(c, Date.now()); }).catch(miss(f => f.code === c))),
+    ...(shares.size ? [shareList(true).then(l => { for (const s of l) if (shares.has(s.isin)) newer(f => f.isin === s.isin, s.px); }).catch(miss(f => !!f.isin))] : []),
   ]);
-  const failed = got.filter(g => g.status === 'rejected').length;
-  if (!failed) localStorage.setItem('pricesAt', String(Date.now()));
+  if (!failed.length) localStorage.setItem('pricesAt', String(Date.now()));
   return { failed };
 }
+
+/** What to tell after UPDATE PRICES. */
+export const priceNews = (failed: string[]) => !failed.length ? 'PRICES ARE UP TO DATE'
+  : `COULD NOT GET ${failed.slice(0, 2).join(', ')}${failed.length > 2 ? ` AND ${failed.length - 2} MORE` : ''}. THE LAST KNOWN PRICES ARE KEPT`;
 
 /** Closing prices of every NSE and BSE share, put out each evening by .github/workflows/prices.yml. The whole list is read, so it never shows what you own. */
 const SHARES = 'https://raw.githubusercontent.com/mjmehta912/expense-tracker/prices/prices.json';
@@ -74,6 +97,7 @@ export async function settleUnits(now: () => { book: Book | null; txns: Txn[]; s
     const f = fundOf(t); if (!f?.code || !(f.px?.date >= t.date)) return;
     const key = [t.id, t.date, f.code, f.px.date].join(); if (tried.has(key)) return; tried.add(key);
     try {
+      await turn();
       const d = await get(`${f.code}?startDate=${t.date}&endDate=${addDays(t.date, 12)}`);
       const px = navFor(t.date, (Array.isArray(d?.data) ? d.data : []).flatMap((x: Parameters<typeof readNav>[0]) => readNav(x) ?? []));
       // The entry may have been changed, here or on the other phone, while the price was on its way.
