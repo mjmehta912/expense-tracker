@@ -41,7 +41,7 @@ export function Garage() {
   const list = vehicles(book);
   return <><header className="page-head"><h1>GARAGE</h1><button className="btn" onClick={() => setForm({})}><Icon n="plus" />ADD VEHICLE</button></header>
     {!list.length && <section className="panel first"><p className="empty">ADD YOUR CAR, BIKE OR SCOOTER TO KEEP ITS PAPERS, SERVICE DATES AND RUNNING COST IN ONE PLACE.</p></section>}
-    <div className="acc-grid">{list.map(v => { const mine = due.filter(a => a.v.id === v.id); return <article key={v.id} className="acc"><a className="acc-main" href={`#garage?id=${v.id}`}><span className="acc-name">{v.name}</span><span className="own">{v.owner}</span><strong className="num">{v.plate || v.kind}</strong>
+    <div className="acc-grid">{list.map(v => { const mine = due.filter(a => a.v.id === v.id); return <article key={v.id} className="acc car"><a className="acc-main" href={`#garage?id=${v.id}`}><span className="acc-name">{v.name}</span><span className="own">{v.owner}</span><strong className="num">{v.plate || v.kind}</strong>
       <small>{v.sold ? 'SOLD' : `${inr(total(inFy(spentOn(v.id, txns))), false)} SPENT THIS FINANCIAL YEAR`}</small>{mine.map(a => <small key={a.what} className={a.late ? 'late' : ''}>{a.what} {a.note}</small>)}</a>
       <div className="acc-acts"><button className="link" onClick={() => add({ type: 'EXPENSE', car: v.id })}>+ EXPENSE</button><button className="link" onClick={() => setForm({ v })}>EDIT</button></div></article>; })}</div>
     {form && <VehicleForm {...form} onClose={() => setForm(null)} />}</>;
