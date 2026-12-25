@@ -2,7 +2,12 @@ import type { Book, Paper, Txn, Vehicle } from './types';
 import { daysBetween, showDate } from './format';
 import { isSpend } from './ledger';
 
-export const PAPERS: [Paper, string][] = [['INSURANCE', 'INSURANCE'], ['PUC', 'PUC'], ['FITNESS', 'RC / FITNESS'], ['TAX', 'ROAD TAX']];
+export const PAPERS: [Paper, string][] = [['INSURANCE', 'INSURANCE'], ['TP', 'THIRD PARTY, IF DIFFERENT'], ['PUC', 'PUC'], ['FITNESS', 'RC / FITNESS'], ['TAX', 'ROAD TAX']];
+/** What to show and remind of. One insurance line, or two when own damage and third party end on different days. */
+export function papers(v: Vehicle): [string, string | undefined][] {
+  const d = v.due ?? {}, two = !!d.TP && d.TP !== d.INSURANCE;
+  return PAPERS.filter(([k]) => k !== 'TP' || two).map(([k, l]) => [two && k === 'INSURANCE' ? 'OWN DAMAGE INSURANCE' : k === 'TP' ? 'THIRD PARTY INSURANCE' : l, d[k]]);
+}
 export const showKm = (n: number) => `${n.toLocaleString('en-IN')} KM`;
 export const vehicles = (b: Book) => Object.values(b.garage).sort((x, y) => Number(!!x.sold) - Number(!!y.sold) || x.order - y.order);
 export const services = (v: Vehicle) => Object.values(v.services ?? {}).sort((a, b) => b.date.localeCompare(a.date) || (b.km ?? 0) - (a.km ?? 0));
@@ -20,7 +25,7 @@ export function alerts(b: Book, now: string, within = 30): Alert[] {
       const n = date ? daysBetween(now, date) : Infinity; if (n > within) return;
       r.push({ v, what, date: date!, late: n < 0, note: n < 0 ? `${over} ON ${showDate(date!)}` : n === 0 ? 'DUE TODAY' : `DUE IN ${n} ${n === 1 ? 'DAY' : 'DAYS'}` });
     };
-    for (const [k, l] of PAPERS) add(l, v.due?.[k], 'EXPIRED');
+    for (const [l, date] of papers(v)) add(l, date, 'EXPIRED');
     const s = services(v)[0], left = s?.nextKm ? s.nextKm - kmNow(v) : Infinity;
     if (left <= 500) r.push({ v, what: 'SERVICE', date: s.next ?? now, late: left < 0, note: left < 0 ? `${showKm(-left)} OVER` : `DUE IN ${showKm(left)}` });
     else add('SERVICE', s?.next, 'WAS DUE');

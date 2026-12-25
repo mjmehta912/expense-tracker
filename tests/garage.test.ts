@@ -9,6 +9,11 @@ test('papers: expired, today, soon, far away, sold', () => {
   expect(say(v('a', { due: { INSURANCE: '2026-12-24', PUC: '2026-12-25', TAX: '2027-01-24', FITNESS: '2027-01-25' } }))).toEqual(['a INSURANCE EXPIRED ON 24 DEC 2026 !', 'a PUC DUE TODAY', 'a ROAD TAX DUE IN 30 DAYS']);
   expect(say(v('a', { sold: true, due: { PUC: '2020-01-01' } }), v('b'))).toEqual([]);
 });
+test('insurance: one line when both covers end together, two when they do not', () => {
+  expect(say(v('a', { due: { INSURANCE: '2026-12-30', TP: '2026-12-30' } }))).toEqual(['a INSURANCE DUE IN 5 DAYS']);
+  expect(say(v('a', { due: { INSURANCE: '2026-12-20', TP: '2027-01-04' } }))).toEqual(['a OWN DAMAGE INSURANCE EXPIRED ON 20 DEC 2026 !', 'a THIRD PARTY INSURANCE DUE IN 10 DAYS']);
+  expect(say(v('a', { due: { INSURANCE: '2026-12-30', TP: '2030-01-01' } }))).toEqual(['a OWN DAMAGE INSURANCE DUE IN 5 DAYS']);
+});
 test('service: only the newest one counts, by km or by date', () => {
   const old = { id: '1', date: '2026-01-01', work: 'X', km: 10000, next: '2026-07-01', nextKm: 15000 };
   expect(say(v('a', { services: { 1: old } }))).toEqual(['a SERVICE WAS DUE ON 01 JUL 2026 !']);

@@ -37,7 +37,8 @@ export interface Txn {
   rec?: string; recMonth?: string;     // which bill, and which month of it, this settles
   by: string; at: number;
 }
-export type Paper = 'INSURANCE' | 'PUC' | 'FITNESS' | 'TAX';
+/** TP: third party cover, only when it ends on another day than INSURANCE. */
+export type Paper = 'INSURANCE' | 'TP' | 'PUC' | 'FITNESS' | 'TAX';
 export interface Vehicle {
   id: string; name: string; plate?: string; kind: string; fuel?: string; owner: string; bought?: string; km?: number; engine?: string; chassis?: string;
   due?: Partial<Record<Paper, string>>;                // last valid day

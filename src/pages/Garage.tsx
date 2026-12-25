@@ -4,7 +4,7 @@ import { useBook } from '../lib/store';
 import type { FileInfo, Service, Vehicle } from '../lib/types';
 import { clean, dayMon, fyRange, inr, newId, showDate, toPaise, today } from '../lib/format';
 import { catKey, catName, spendBy } from '../lib/ledger';
-import { alerts, kmNow, PAPERS, readDoc, services, showKm, spentOn, vehicles } from '../lib/garage';
+import { alerts, kmNow, papers, PAPERS, readDoc, services, showKm, spentOn, vehicles } from '../lib/garage';
 import { AccountSelect, Field, Icon, Modal, Money } from '../ui';
 import { TxnRow } from './Entries';
 
@@ -26,7 +26,7 @@ export function Garage() {
       <section className="panel acc-top"><div><span>SPENT THIS FINANCIAL YEAR</span><strong className="num">{inr(total(inFy(mine)), false)}</strong><small>{inr(total(mine), false)} IN ALL{sel.sold && ' · SOLD'}</small></div></section>
       <div className="grid2">
         <section className="panel"><h2>DETAILS</h2><ul className="split">{([['OWNER', sel.owner], ['NUMBER PLATE', sel.plate], ['TYPE', [sel.kind, sel.fuel].filter(Boolean).join(' · ')], ['BOUGHT ON', sel.bought && showDate(sel.bought)], ['KM READING', km > 0 && showKm(km)], [sel.fuel === 'ELECTRIC' ? 'MOTOR NUMBER' : 'ENGINE NUMBER', sel.engine], ['CHASSIS NUMBER', sel.chassis]] as const).map(([l, v]) => v && <li key={l}><span>{l}</span><b>{v}</b></li>)}</ul></section>
-        <section className="panel"><h2>VALID UNTIL</h2><ul className="split">{PAPERS.map(([k, l]) => { const d = sel.due?.[k], a = due.find(x => x.v.id === sel.id && x.what === l); return <li key={k}><span>{l}</span>{d ? <span className="right"><b>{showDate(d)}</b>{a && <small className={a.late ? 'late' : ''}>{a.note}</small>}</span> : <button className="link" onClick={() => setForm({ v: sel })}>ADD DATE</button>}</li>; })}</ul></section>
+        <section className="panel"><h2>VALID UNTIL</h2><ul className="split">{papers(sel).map(([l, d]) => { const a = due.find(x => x.v.id === sel.id && x.what === l); return <li key={l}><span>{l}</span>{d ? <span className="right"><b>{showDate(d)}</b>{a && <small className={a.late ? 'late' : ''}>{a.note}</small>}</span> : <button className="link" onClick={() => setForm({ v: sel })}>ADD DATE</button>}</li>; })}</ul></section>
         <section className="panel"><div className="row"><h2>DOCUMENTS</h2><button className="btn small" onClick={() => setDoc('new')}><Icon n="plus" />ADD DOCUMENT</button></div>
           {!files.length ? <p className="empty">KEEP PHOTOS OR PDFS OF THE RC, INSURANCE, PUC AND BILLS HERE. ONLY THE PEOPLE IN THIS BOOK CAN OPEN THEM.</p> : <ul className="lines">{files.map(f => <li key={f.id}><button className="line" onClick={() => setDoc(f)}><div className="grow"><b>{f.name}</b><small>{f.name !== f.kind && `${f.kind} · `}{f.type === 'application/pdf' ? 'PDF' : 'PHOTO'} · {Math.ceil(f.size / 1000)} KB</small></div><Icon n="right" /></button></li>)}</ul>}</section>
         <section className="panel"><h2>WHERE THE MONEY WENT</h2>{!mine.length ? <p className="empty">CHOOSE THIS VEHICLE WHEN YOU ADD FUEL, SERVICE OR INSURANCE, AND ITS COST SHOWS HERE.</p> : <ul className="split">{spendBy(mine, catKey).map(([k, v]) => <li key={k}><span>{catName(book, k)}</span><Money p={v} dec={false} /></li>)}</ul>}</section>
@@ -73,7 +73,7 @@ function VehicleForm({ v, onClose }: { v?: Vehicle; onClose: () => void }) {
     <Field label={a.fuel === 'ELECTRIC' ? 'MOTOR NUMBER' : 'ENGINE NUMBER'} hint="ON THE RC"><input maxLength={30} autoComplete="off" value={a.engine ?? ''} onChange={e => set({ engine: e.target.value })} placeholder="OPTIONAL" /></Field>
     <Field label="CHASSIS NUMBER" hint="ON THE RC, USUALLY 17 LETTERS AND DIGITS"><input maxLength={30} autoComplete="off" value={a.chassis ?? ''} onChange={e => set({ chassis: e.target.value })} placeholder="OPTIONAL" /></Field>
     <h3 className="wide">VALID UNTIL. LEAVE BLANK WHAT YOU DO NOT KNOW.</h3>
-    {PAPERS.map(([k, l]) => <Field key={k} label={l}><input type="date" value={a.due?.[k] ?? ''} onChange={e => set({ due: { ...a.due, [k]: e.target.value } })} /></Field>)}
+    {PAPERS.map(([k, l]) => <Field key={k} label={l} hint={k === 'INSURANCE' ? 'OWN DAMAGE, OR THE WHOLE POLICY' : k === 'TP' ? 'BLANK MEANS THE SAME DATE' : undefined}><input type="date" value={a.due?.[k] ?? ''} onChange={e => set({ due: { ...a.due, [k]: e.target.value } })} /></Field>)}
     {v && <label className="check wide"><input type="checkbox" checked={!!a.sold} onChange={e => set({ sold: e.target.checked })} /><span>SOLD. KEEP ITS HISTORY, BUT STOP REMINDERS</span></label>}
     {err && <p className="err wide" role="alert">{err}</p>}
     <div className="actions wide">{v && <button type="button" className="btn danger" onClick={() => setSure(true)}>DELETE</button>}<button className="btn primary">SAVE VEHICLE</button></div></form></Modal>;
