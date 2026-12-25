@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { priceNews, refreshPrices } from '../src/lib/nav';
+import { plainName, priceNews, refreshPrices, searchFunds } from '../src/lib/nav';
 import type { Book } from '../src/lib/types';
 
 const book = (codes: number[]) => ({ accounts: { a: { id: 'a', kind: 'INVEST', funds: Object.fromEntries(codes.map(c => [c, { id: String(c), code: c, name: `FUND ${c}`, units: 1, cost: 1, px: { nav: 1, date: '2026-01-01' } }])) } } }) as unknown as Book;
@@ -27,4 +27,13 @@ test('requests are spread out', async () => {
 });
 test('the message names what is missing', () => {
   expect(priceNews([])).toBe('PRICES ARE UP TO DATE'); expect(priceNews(['A', 'B', 'C'])).toBe('COULD NOT GET A, B AND 1 MORE. THE LAST KNOWN PRICES ARE KEPT');
+});
+test('fund search copes with short names and extra or wrong words', async () => {
+  const all = ['ICICI Prudential Aggressive Hybrid Active FOF - Regular Plan - Growth', 'ICICI Prudential Aggressive Hybrid Active FOF - Direct Plan - Growth', 'Parag Parikh Flexi Cap Fund - Direct Plan - Growth'].map((schemeName, i) => ({ schemeCode: i + 1, schemeName }));
+  vi.stubGlobal('fetch', async (u: string) => { const w = new URL(u).searchParams.get('q')!.toLowerCase().split(/\s+/); return new Response(JSON.stringify(all.filter(s => w.every(x => s.schemeName.toLowerCase().includes(x))))); });
+  const codes = async (q: string) => (await run(searchFunds(q))).map(s => s.code);
+  expect(await codes('icici pr aggressive hybrid fund  active fof regular growth')).toEqual([1]);
+  expect(await codes('ICICI PRU AGGRESSIVE HYBRID MULTI ACTIVE FUND OF FUND REGULAR')).toEqual([1]);
+  expect(await codes('ppfas flexi cap')).toEqual([3]); expect(await codes('parag parikh flexi cap regular')).toEqual([]); expect(await codes('zzz')).toEqual([]);
+  expect(plainName('HDFC Large & Mid-Cap Fund')).toEqual(['hdfc', 'large', '&', 'mid', 'cap']);
 });

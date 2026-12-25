@@ -20,7 +20,19 @@ let slot = 0;
 /** Lets background requests start one after another, about 7 a second. */
 const turn = () => { const now = Date.now(), at = slot = Math.max(now, slot + 150); return wait(at - now); };
 export interface Scheme { code: number; name: string }
+const SHORT: [RegExp, string][] = [[/\bicici pr(u|ud)?\b/, 'icici prudential'], [/\babsl\b/, 'aditya birla sun life'], [/\bppfas\b/, 'parag parikh'], [/\bfunds? of funds?\b/, 'fof']];
+/** Statement and app names differ from the official one: short forms are written out, and words that say nothing are left out. */
+export const plainName = (q: string) => SHORT.reduce((s, [a, b]) => s.replace(a, b), q.toLowerCase().replace(/[^a-z0-9&]+/g, ' ')).split(' ').filter(w => w && !/^(fund|plan|option|scheme|the)$/.test(w));
+/** The service wants every word to match. When nothing does, the plain name is tried, then the name with any one word left out. */
 export async function searchFunds(q: string): Promise<Scheme[]> {
+  const exact = await search(q); if (exact.length) return exact;
+  const words = plainName(q), plain = words.length ? await search(words.join(' ')) : []; if (plain.length || words.length < 3) return plain;
+  // Never the words that tell two versions of one fund apart.
+  const drop = words.slice(0, 10).filter(w => !/^(direct|regular|growth|idcw|dividend)$/.test(w));
+  const found = await Promise.all(drop.map(w => search(words.filter(x => x !== w).join(' '))));
+  return [...new Map(found.flat().map(s => [s.code, s])).values()];
+}
+async function search(q: string): Promise<Scheme[]> {
   const l = await get('search?q=' + encodeURIComponent(q));
   return (Array.isArray(l) ? l : []).filter(x => Number.isInteger(x?.schemeCode) && typeof x.schemeName === 'string').map(x => ({ code: x.schemeCode, name: x.schemeName }));
 }
