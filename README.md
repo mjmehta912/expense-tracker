@@ -36,7 +36,7 @@ npm run test:rules   # security rules (needs Java 21+)
 npm run deploy       # test, build, publish site and rules
 ```
 
-Full browser test: start `firebase emulators:start --project demo-book --only auth,firestore` and `npm run dev:emu`, then run `node tests/e2e.mjs <screenshot-folder>`, `node tests/funds.mjs <screenshot-folder>`, `node tests/stocks.mjs <screenshot-folder>`, `node tests/family.mjs <screenshot-folder>`, `node tests/lock.mjs <screenshot-folder>`, `node tests/spentfor.mjs <screenshot-folder>`, `node tests/signout.mjs <screenshot-folder>` and `node tests/garage.mjs <screenshot-folder>`. Run at most two at the same time: more overloads the emulator and shows as HTTP 400.
+Full browser test: start `firebase emulators:start --project demo-book --only auth,firestore` and `npm run dev:emu`, then run `node tests/e2e.mjs <screenshot-folder>`, `node tests/funds.mjs <screenshot-folder>`, `node tests/stocks.mjs <screenshot-folder>`, `node tests/family.mjs <screenshot-folder>`, `node tests/lock.mjs <screenshot-folder>`, `node tests/spentfor.mjs <screenshot-folder>`, `node tests/signout.mjs <screenshot-folder>` `node tests/garage.mjs <screenshot-folder>` and `node tests/scroll.mjs`. Run at most two at the same time: more overloads the emulator and shows as HTTP 400.
 
 ## Data and access
 

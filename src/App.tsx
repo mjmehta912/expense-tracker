@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from './lib/store';
 import { refreshPrices, settleUnits } from './lib/nav';
+import { usePlace } from './lib/place';
 import type { Txn } from './lib/types';
 import { Icon } from './ui';
 import { AccountForm, EntryForm, type Draft } from './forms';
@@ -21,9 +22,8 @@ const PAGES = [['home', 'DASHBOARD', Home, 'home'], ['accounts', 'ACCOUNTS', Acc
 
 export function App() {
   const s = useStore();
-  const [hash, setHash] = useState(location.hash.slice(1) || 'home');
+  const hash = usePlace();
   const [form, setForm] = useState<{ draft: Draft; old?: Txn } | null>(null);
-  useEffect(() => { const f = () => { setHash(location.hash.slice(1) || 'home'); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   // Fresh fund prices when the book opens, and when the app comes back to the front.
   const store = useRef(s); store.current = s;
   useEffect(() => {
