@@ -16,7 +16,7 @@ A shared household account book for two people: bank accounts, credit cards, inv
 - A card purchase is spending when it is made. Paying the card bill only moves money, so nothing is counted twice.
 - Accounts start empty. Any account can be renamed, retyped or deleted; deleting one never changes another account's balance.
 - Dashboard: opening + incoming - outgoing = closing, for any period. Investments show the amount invested there, and market value as WORTH NOW.
-- A MUTUAL FUND account can list its funds. Its value is then units x NAV, and a transfer into it can say which fund it bought and how many units. NAV comes from mfapi.in (AMFI data); only fund codes are sent.
+- A MUTUAL FUND account can list its funds. Its value is then units x NAV, and a transfer into it can say which fund it bought and how many units. New NAVs come from AMFI's own report, which `.github/workflows/prices.yml` puts on the `prices` branch for the whole market. mfapi.in (AMFI data, at times late) does the search and older NAVs, and stands in when that list is missing or old; only fund codes are sent.
 - A SIP saved without units starts as an estimate and is set right from the NAV of its own date once that is out. Units you type are never changed.
 - A STOCKS account lists shares the same way. `.github/workflows/prices.yml` puts the closing price of every NSE and BSE share on the `prices` branch each evening; the app reads the whole list, so it never shows which shares you own.
 - An account can belong to FAMILY (DAD, MOM). It is tracked and shown under INVESTMENTS, but left out of net worth, income, spending and limits. Its investments can be bought and sold without a bank account.

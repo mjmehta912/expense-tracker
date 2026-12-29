@@ -1,8 +1,8 @@
 import type { Book, Txn } from './types';
 import { fundsOf, unitsFor } from './ledger';
-import { addDays, today } from './format';
+import { addDays, showDate, today } from './format';
 
-/** Daily mutual fund prices from mfapi.in, which republishes the AMFI list. Only the fund code is sent. */
+/** Fund search, older NAVs, and a second source for new ones: mfapi.in, which republishes the AMFI list, at times days late. Only the fund code is sent. */
 const API = 'https://api.mfapi.in/mf/';
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** The service refuses a burst of requests (429), so a refused or dropped one is asked again after a pause. */
@@ -42,15 +42,41 @@ export function readNav(d: { date?: string; nav?: string } | undefined): Price |
   const m = /^(\d\d)-(\d\d)-(\d{4})$/.exec(d?.date ?? ''), nav = Number(d?.nav);
   return m && nav > 0 && Number.isFinite(nav) ? { nav, date: `${m[3]}-${m[2]}-${m[1]}` } : null;
 }
-export async function latestNav(code: number): Promise<Price> {
+async function serviceNav(code: number): Promise<Price> {
   const read = (d: { data?: unknown }) => (Array.isArray(d?.data) ? d.data : []).flatMap((x: Parameters<typeof readNav>[0]) => readNav(x) ?? []).sort((a: Price, b: Price) => b.date.localeCompare(a.date)) as Price[];
   // Two weeks, so the price before the latest one is there too. A fund without recent prices still has a last one.
   let l = read(await get(`${code}?startDate=${addDays(today(), -14)}&endDate=${today()}`)); if (!l.length) l = read(await get(`${code}/latest`));
   if (!l.length) throw new Error('NO PRICE');
   return { ...l[0], prev: l.find(p => p.date < l[0].date)?.nav };
 }
+/** The last few NAVs of every fund straight from AMFI, put out by .github/workflows/prices.yml. AMFI's own site cannot be read from a browser. */
+const FUNDS = 'https://raw.githubusercontent.com/mjmehta912/expense-tracker/prices/funds.json';
+export interface FundList { dates: string[]; navs: Record<string, number[]> }
+let funds: Promise<FundList> | undefined;
+export function fundList(fresh = false) {
+  if (!funds || fresh) {
+    const p = funds = fetch(FUNDS, { signal: AbortSignal.timeout(20000), referrerPolicy: 'no-referrer' }).then(r => { if (!r.ok) throw new Error('FUND LIST'); return r.json(); })
+      .then((d: FundList) => { if (!Array.isArray(d?.dates) || !d.dates.length || !d.navs) throw new Error('FUND LIST'); return d; });
+    p.catch(() => { if (funds === p) funds = undefined; });
+  }
+  return funds;
+}
+/** One fund's prices in the list, newest first. */
+const listed = (l: FundList | null, code: number): Price[] => (l?.navs[code] ?? []).flatMap((nav, i) => (nav > 0 && l!.dates[i] ? [{ nav, date: l!.dates[i] }] : []));
+/** The last weekday before today, whose NAV should be out by now. */
+const due = () => { let d = addDays(today(), -1); while ([0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay())) d = addDays(d, -1); return d; };
+/** AMFI's price. The price service is asked too when that one is missing or old, and the newer of the two wins. */
+export async function latestNav(code: number, list = fundList(), pause?: () => Promise<unknown>): Promise<Price> {
+  const [p, before] = listed(await list.catch(() => null), code), own = p && { ...p, prev: before?.nav };
+  if (own && own.date >= due()) return own;
+  await pause?.();
+  const other = await serviceNav(code).catch(e => { if (own) return own; throw e; });
+  return own && own.date >= other.date ? own : other;
+}
 type Put = (path: string[], v: unknown) => void;
-let running: Promise<{ failed: string[] }> | undefined;
+/** The day of the newest fund price and share price, to show how fresh they are. */
+export interface Fresh { failed: string[]; funds?: string; shares?: string }
+let running: Promise<Fresh> | undefined;
 const fetched = new Map<number, number>();
 /** Saves newer prices into the book, so both people see them, also offline. Gives the names it could not get. One run at a time. */
 export async function refreshPrices(book: Book, put: Put, force = false) {
@@ -58,23 +84,25 @@ export async function refreshPrices(book: Book, put: Put, force = false) {
   const p = running = refresh(book, put, force);
   try { return await p; } finally { if (running === p) running = undefined; }
 }
-async function refresh(book: Book, put: Put, force: boolean) {
+async function refresh(book: Book, put: Put, force: boolean): Promise<Fresh> {
   const all = Object.values(book.accounts).filter(a => !a.closed).flatMap(a => fundsOf(a).map(f => ({ a, f }))).filter(x => force || x.f.px.date < today() || !x.f.px.prev);
   if (!all.length || (!force && Date.now() - Number(localStorage.getItem('pricesAt') ?? 0) < 3 * 36e5)) return { failed: [] };
+  const day: { funds?: string; shares?: string } = {}, seen = (k: keyof typeof day, d: string) => { if (d > (day[k] ?? '')) day[k] = d; };
   const newer = (match: (f: (typeof all)[number]['f']) => boolean, p: Price) => { for (const { a, f } of all) if (match(f) && (p.date > f.px.date || (p.date === f.px.date && (p.nav !== f.px.nav || (p.prev && p.prev !== f.px.prev))))) put(['accounts', a.id, 'funds', f.id, 'px'], p); };
   // After a run where some failed, only those are asked for again.
   const codes = [...new Set(all.flatMap(x => x.f.code ?? []))].filter(c => force || Date.now() - (fetched.get(c) ?? 0) > 3 * 36e5), shares = new Set(all.flatMap(x => x.f.isin ?? []));
   const failed: string[] = [], miss = (match: (f: (typeof all)[number]['f']) => boolean) => () => { failed.push(...new Set(all.filter(x => match(x.f)).map(x => x.f.name))); };
+  const list = codes.length ? fundList(true) : undefined;
   await Promise.all([
-    ...codes.map(c => turn().then(() => latestNav(c)).then(p => { newer(f => f.code === c, p); fetched.set(c, Date.now()); }).catch(miss(f => f.code === c))),
-    ...(shares.size ? [shareList(true).then(l => { for (const s of l) if (shares.has(s.isin)) newer(f => f.isin === s.isin, s.px); }).catch(miss(f => !!f.isin))] : []),
+    ...codes.map(c => latestNav(c, list, turn).then(p => { newer(f => f.code === c, p); seen('funds', p.date); fetched.set(c, Date.now()); }).catch(miss(f => f.code === c))),
+    ...(shares.size ? [shareList(true).then(l => { for (const s of l) if (shares.has(s.isin)) { newer(f => f.isin === s.isin, s.px); seen('shares', s.px.date); } }).catch(miss(f => !!f.isin))] : []),
   ]);
   if (!failed.length) localStorage.setItem('pricesAt', String(Date.now()));
-  return { failed };
+  return { failed, ...day };
 }
 
 /** What to tell after UPDATE PRICES. */
-export const priceNews = (failed: string[]) => !failed.length ? 'PRICES ARE UP TO DATE'
+export const priceNews = ({ failed, funds, shares }: Fresh) => !failed.length ? [funds && `LATEST FUND PRICES: ${showDate(funds)}`, shares && `LATEST SHARE PRICES: ${showDate(shares)}`].filter(Boolean).join('. ') || 'NO PRICES TO UPDATE'
   : `COULD NOT GET ${failed.slice(0, 2).join(', ')}${failed.length > 2 ? ` AND ${failed.length - 2} MORE` : ''}. THE LAST KNOWN PRICES ARE KEPT`;
 
 /** Closing prices of every NSE and BSE share, put out each evening by .github/workflows/prices.yml. The whole list is read, so it never shows what you own. */
@@ -109,9 +137,14 @@ export async function settleUnits(now: () => { book: Book | null; txns: Txn[]; s
     const f = fundOf(t); if (!f?.code || !(f.px?.date >= t.date)) return;
     const key = [t.id, t.date, f.code, f.px.date].join(); if (tried.has(key)) return; tried.add(key);
     try {
-      await turn();
-      const d = await get(`${f.code}?startDate=${t.date}&endDate=${addDays(t.date, 12)}`);
-      const px = navFor(t.date, (Array.isArray(d?.data) ? d.data : []).flatMap((x: Parameters<typeof readNav>[0]) => readNav(x) ?? []));
+      // The list only counts when it goes back to the entry's day, or a later NAV would be taken for that day's.
+      const list = await fundList().catch(() => null);
+      let px = list && list.dates[list.dates.length - 1] <= t.date ? navFor(t.date, listed(list, f.code)) : undefined;
+      if (!px) {
+        await turn();
+        const d = await get(`${f.code}?startDate=${t.date}&endDate=${addDays(t.date, 12)}`);
+        px = navFor(t.date, (Array.isArray(d?.data) ? d.data : []).flatMap((x: Parameters<typeof readNav>[0]) => readNav(x) ?? []));
+      }
       // The entry may have been changed, here or on the other phone, while the price was on its way.
       const live = now().txns.find(x => x.id === t.id);
       if (!px || !live?.lot?.est || live.date !== t.date || live.lot.fund !== t.lot!.fund) return;

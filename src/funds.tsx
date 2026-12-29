@@ -16,7 +16,7 @@ const find = async (stock: boolean, q: string): Promise<Pick[]> => (stock ? find
 export function FundPanel({ acc }: { acc: Account }) {
   const { book, txns, put, say } = useBook(); const [form, setForm] = useState<{ fund?: Fund } | null>(null); const [busy, setBusy] = useState(false);
   const stock = acc.sub === 'STOCKS', has = fundsOf(acc).length > 0, s = fundState(acc, txns, today());
-  const update = async () => { setBusy(true); const r = await refreshPrices(book, put, true); setBusy(false); say(priceNews(r.failed)); };
+  const update = async () => { setBusy(true); const r = await refreshPrices(book, put, true); setBusy(false); say(priceNews(r)); };
   return (
     <section className="panel"><div className="funds-head"><h2>{stock ? 'SHARES' : 'FUNDS'}</h2><div className="row">{has && <button className="btn small" disabled={busy} onClick={update}>{busy ? 'UPDATING…' : 'UPDATE PRICES'}</button>}<button className="btn small" onClick={() => setForm({})}><Icon n="plus" />{stock ? 'ADD SHARE' : 'ADD FUND'}</button></div></div>
       {!has ? <p className="empty">{stock ? 'LIST EACH SHARE WITH ITS QUANTITY, AND ITS VALUE FOLLOWS THE CLOSING PRICE.' : 'LIST EACH FUND WITH ITS UNITS, AND ITS VALUE FOLLOWS THE DAILY NAV.'} THE LIST THEN REPLACES THE TOTAL OF {inr(balance(acc, txns, today()), false)} YOU TYPED FOR THIS ACCOUNT, SO ADD ALL OF THEM IN ONE GO.</p> : <>

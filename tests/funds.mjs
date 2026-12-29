@@ -2,7 +2,7 @@
 import { click, errors, fill, finish, go, has, ok, person, save, shot, URL0, wide } from './browser.mjs';
 let nav = '100.00000', date = '21-12-2026', down = false; errors.splice(0, errors.length, ...errors.filter(e => !e.includes('503')));
 const L = [{ schemeCode: 11, schemeName: 'Test Flexi Cap Fund - Regular Plan - Growth' }, { schemeCode: 12, schemeName: 'Test Flexi Cap Fund - Direct Plan - Growth' }];
-const fake = async p => { const c = await p.createCDPSession(); await c.send('Fetch.enable', { patterns: [{ urlPattern: 'https://api.mfapi.in/*' }] });
+const fake = async p => { const c = await p.createCDPSession(); await c.send('Fetch.enable', { patterns: [{ urlPattern: 'https://api.mfapi.in/*' }, { urlPattern: 'https://raw.githubusercontent.com/*' }] });
   c.on('Fetch.requestPaused', e => { const body = e.request.url.includes('/search') ? L : { data: [{ date, nav }] };
     c.send('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: down ? 503 : 200, responseHeaders: [{ name: 'access-control-allow-origin', value: '*' }, { name: 'content-type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }).catch(() => {}); }); };
 try {
